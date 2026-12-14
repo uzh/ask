@@ -1,45 +1,61 @@
-// For format details, see https://aka.ms/vscode-remote/devcontainer.json or the definition README at
-// https://github.com/microsoft/vscode-dev-containers/tree/master/containers/python-3 or the
-// devcontainer docu https://code.visualstudio.com/docs/remote/containers#_devcontainerjson-reference
+// devcontainer reference: https://containers.dev/implementors/json_reference/
 {
-  "name": "Ask dev",
+  "name": "Ask",
   "dockerComposeFile": "./docker-compose.yml",
   "service": "dev",
   "runServices": [
     "dev",
-    "database"
-    // "adminer" // uncomment if adminer should run to see the database
+    "database-mariadb",
+    "database-postgres"
   ],
   "workspaceFolder": "/workspace",
+  "remoteUser": "opam",
+  // Dev Containers forwards the host's SSH agent. Clear it, so remote access only works with
+  // the scoped PAT from .env (see postCreate.sh).
   "remoteEnv": {
-    "DATABASE_URL": "mariadb://root@database:3306/development",
-    "DATABASE_URL_TEST_MARIADB": "mariadb://root@database:3306/test",
-    "VERSION": "dev",
-    "OPAM_SWITCH_PREFIX": "/home/opam/.opam/4.11",
-    "CAML_LD_LIBRARY_PATH": "/home/opam/.opam/4.11/lib/stublibs:/home/opam/.opam/4.11/lib/ocaml/stublibs:/home/opam/.opam/4.11/lib/ocaml",
-    "OCAML_TOPLEVEL_PATH": "/home/opam/.opam/4.11/lib/toplevel",
-    "MANPATH": ":/home/opam/.opam/4.11/man",
-    "PATH": "/home/opam/.opam/4.11/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    "SSH_AUTH_SOCK": ""
   },
-  "postCreateCommand": ".devcontainer/wait-for-database.sh test .devcontainer/postCreate.sh",
-  // Use 'settings' to set *default* container specific settings.json values on container create.
-  // You can edit these settings after create using File > Preferences > Settings > Remote.
-  "settings": {
-    "terminal.integrated.shell.linux": "/bin/zsh",
-    "editor.formatOnSave": true,
-    "files.associations": {
-      "*.ml": "ocaml",
-      "*.mli": "ocaml"
-    },
-    "ocaml.sandbox": {
-      "kind": "global"
+  "features": {
+    "ghcr.io/devcontainers/features/common-utils:2": {
+      "username": "opam",
+      "installZsh": true,
+      "configureZshAsDefaultShell": true,
+      "installOhMyZsh": true,
+      "installOhMyZshConfig": true,
+      "upgradePackages": false
     }
   },
-  // Add the IDs of extensions you want installed when the container is created in the array below.
-  "extensions": [
-    "donjayamanne.githistory",
-    "eamodio.gitlens",
-    "hackwaly.ocaml-debugger",
-    "ocamllabs.ocaml-platform"
-  ]
+  "postCreateCommand": "/bin/sh .devcontainer/postCreate.sh",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "terminal.integrated.profiles.linux": {
+          "zsh": {
+            "path": "/bin/zsh"
+          }
+        },
+        "terminal.integrated.defaultProfile.linux": "zsh",
+        "editor.formatOnSave": true,
+        "files.insertFinalNewline": true,
+        "files.associations": {
+          "*.ml": "ocaml",
+          "*.mli": "ocaml",
+          ".env*": "dotenv"
+        },
+        "ocaml.sandbox": {
+          "kind": "opam",
+          "switch": "5.5"
+        }
+      },
+      "extensions": [
+        "Anthropic.claude-code",
+        "DavidAnson.vscode-markdownlint",
+        "donjayamanne.githistory",
+        "exiasr.hadolint",
+        "irongeek.vscode-env",
+        "ms-vscode.makefile-tools",
+        "ocamllabs.ocaml-platform"
+      ]
+    }
+  }
 }

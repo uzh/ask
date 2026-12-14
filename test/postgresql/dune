@@ -1,0 +1,25 @@
+; Integration tests of ask and ask-integrator against a live PostgreSQL (see
+; POSTGRES_URL in the README). Both suites run in turn in this one process, so
+; they never race on the shared test database.
+
+(tests
+ (names test_postgresql)
+ (package ask-integrator)
+ ; The outcome depends on the database and environment (URLs,
+ ; ASK_REQUIRE_DATABASES), which dune can't see: always run, never replay a
+ ; cached run such as a skip without a URL.
+ (deps (universe))
+ (build_if %{lib-available:veins.postgresql})
+ (libraries
+  ask
+  ask_integrator
+  ask_test_common
+  veins
+  veins.postgresql
+  caqti
+  caqti-lwt
+  caqti-driver-postgresql
+  lwt
+  lwt.unix
+  alcotest
+  alcotest-lwt))

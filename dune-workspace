@@ -1,0 +1,4 @@
+(lang dune 3.18)
+
+; Keeps this the dune root inside another dune project (e.g. mounted into
+; a host project at /workspace/ask).

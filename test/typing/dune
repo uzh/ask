@@ -1,0 +1,42 @@
+; Misuses of the typed APIs must not compile. check.sh compiles a fixture, then
+; each case, which must fail with the message its first line names. ask's cases
+; are in cases/, the integrator's in cases_integrator/, with a rule per package
+; since opam tests ask without the integrator.
+
+(rule
+ (alias runtest)
+ (package ask)
+ (deps
+  check.sh
+  fixture.ml
+  (:cases
+   (glob_files cases/*.ml))
+  (alias ../../ask/check))
+ (action
+  (run
+   sh
+   %{dep:check.sh}
+   fixture.ml
+   %{workspace_root}/ask/.ask.objs/byte
+   --
+   %{cases})))
+
+(rule
+ (alias runtest)
+ (package ask-integrator)
+ (deps
+  check.sh
+  fixture_integrator.ml
+  (:cases
+   (glob_files cases_integrator/*.ml))
+  (alias ../../ask/check)
+  (alias ../../ask-integrator/check))
+ (action
+  (run
+   sh
+   %{dep:check.sh}
+   fixture_integrator.ml
+   %{workspace_root}/ask/.ask.objs/byte
+   %{workspace_root}/ask-integrator/.ask_integrator.objs/byte
+   --
+   %{cases})))

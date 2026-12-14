@@ -1,80 +1,144 @@
-(lang dune 2.7)
+(lang dune 3.18)
 
-(generate_opam_files true)
+(implicit_transitive_deps false)
 
 (name ask)
 
-(version 0.2.0)
+(version 0.3.0)
+
+(generate_opam_files true)
 
 (authors "Marc Biedermann")
+
+(maintainers "marc.biedermann@econ.uzh.ch")
 
 (source
  (github uzh/ask))
 
 (license MIT)
 
-(maintainers "marc.biedermann@econ.uzh.ch")
-
 (homepage "https://github.com/uzh/ask")
 
-(bug_reports "https://github.com/uzh/ask/-/issues")
+(bug_reports "https://github.com/uzh/ask/issues")
 
 (documentation "https://github.com/uzh/ask")
 
 (package
  (name ask)
- (synopsis "Create/Answer questionnaires")
- (description "Generating and answering questions should be easy")
+ (synopsis
+  "Questionnaires (templates, typed questions, answers, uploaded files) on veins")
+ (description
+  "Sihl-free questionnaire library for MariaDB and PostgreSQL. The host owns pools, roles, migrations and file storage.")
  (depends
-  dune
   (ocaml
-   (>= 4.11))
-  (sihl
-   (= 0.4.0))
-  (sihl-storage
-   (= 0.4.0))
-  (conformist
-   (= 0.4.0))
-  (lwt_ssl
-   (>= 1.1.3))
-  (ppx_fields_conv
-   (>= 0.13.0))
+   (>= 5.2.0))
+  (veins
+   (and
+    (>= 0.3.1)
+    (< 0.4.0)))
+  (caqti
+   (>= 3.1.0))
+  ; The sweeper counts its claimed rows on the raw connection.
+  (caqti-lwt
+   (>= 3.1.0))
+  (lwt
+   (>= 5.7.0))
+  (uuidm
+   (>= 0.9.9))
+  (ptime
+   (>= 1.1.0))
+  (re
+   (>= 1.11.0))
+  (base64
+   (>= 3.5.0))
+  (logs
+   (>= 0.7.0))
+  (containers
+   (>= 3.0))
+  (ppx_deriving
+   (>= 6.0))
+  (alcotest
+   (and
+    :with-test
+    (>= 1.7.0)))
   (alcotest-lwt
    (and
-    (>= 1.3.0)
-    :with-test))
+    :with-test
+    (>= 1.7.0)))
+  ; test/typing/check.sh compiles its cases with ocamlfind.
+  (ocamlfind :with-test)
   (caqti-driver-mariadb
    (and
-    (>= 1.2.1)
-    :with-test))
-  (ocamlformat :dev)))
+    :with-test
+    (>= 3.1.0)))
+  (caqti-driver-postgresql
+   (and
+    :with-test
+    (>= 3.1.0)))
+  (ocamlformat
+   (and
+    :with-dev-setup
+    (= 0.30.0)))
+  (ocaml-lsp-server :with-dev-setup)))
 
 (package
  (name ask-integrator)
- (synopsis "Link questionnaires to an uuid of 'a type")
- (description "Generate a link between questionnaires and types")
+ (synopsis "Link labelled ask questionnaires to a member (e.g. a user uuid)")
  (depends
-  dune
   (ocaml
-   (>= 4.11))
+   (>= 5.2.0))
+  ; Its SQL joins ask's tables: release both in lockstep.
   (ask
    (= :version))
-  (sihl
-   (= 0.4.0))
-  (sihl-storage
-   (= 0.4.0))
-  (conformist
-   (= 0.4.0))
-  (lwt_ssl
-   (>= 1.1.3))
-  (ppx_fields_conv
-   (>= 0.13.0))
+  (veins
+   (and
+    (>= 0.3.1)
+    (< 0.4.0)))
+  (caqti
+   (>= 3.1.0))
+  (lwt
+   (>= 5.7.0))
+  (uuidm
+   (>= 0.9.9))
+  (ptime
+   (>= 1.1.0))
+  (logs
+   (>= 0.7.0))
+  (ppx_deriving
+   (>= 6.0))
+  (alcotest
+   (and
+    :with-test
+    (>= 1.7.0)))
   (alcotest-lwt
    (and
-    (>= 1.3.0)
-    :with-test))
+    :with-test
+    (>= 1.7.0)))
+  (caqti-lwt
+   (and
+    :with-test
+    (>= 3.1.0)))
+  ; test/typing/check.sh compiles its cases with ocamlfind.
+  (ocamlfind :with-test)
+  ; Used directly by the unit tests and test/common.
+  (re
+   (and
+    :with-test
+    (>= 1.11.0)))
+  (base64
+   (and
+    :with-test
+    (>= 3.5.0)))
   (caqti-driver-mariadb
    (and
-    (>= 1.2.1)
-    :with-test))
-  (ocamlformat :dev)))
+    :with-test
+    (>= 3.1.0)))
+  (caqti-driver-postgresql
+   (and
+    :with-test
+    (>= 3.1.0)))
+  (ocamlformat
+   (and
+    :with-dev-setup
+    (= 0.30.0)))
+  (ocaml-lsp-server :with-dev-setup)))

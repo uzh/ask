@@ -1,0 +1,476 @@
+open Lwt.Syntax
+
+module File_owner = struct
+  type t =
+    { questionnaire : Id.Questionnaire.t
+    ; question : Id.Question.t
+    ; file : Answer.File.t
+    }
+  [@@deriving eq, show]
+end
+
+module Report = struct
+  type t =
+    { claimed : int
+    ; deleted : int
+    ; failed : int
+    }
+  [@@deriving eq, show]
+end
+
+module type S = sig
+  module Db : Veins.Pools_sig.Sig
+
+  module Templates : sig
+    val create
+      :  (_, [> `Read | `Write ]) Veins.Ctx.t
+      -> ?id:Id.Template.t
+      -> label:string
+      -> ?description:string
+      -> unit
+      -> (Id.Template.t, Error.t) result Lwt.t
+
+    val find : (_, [> `Read ]) Veins.Ctx.t -> Id.Template.t -> Template.t option Lwt.t
+    val find_by_label : (_, [> `Read ]) Veins.Ctx.t -> string -> Template.t option Lwt.t
+
+    val add_question
+      :  (_, [> `Read | `Write ]) Veins.Ctx.t
+      -> template:Id.Template.t
+      -> order:int
+      -> Question.t
+      -> (unit, Error.t) result Lwt.t
+
+    val set_required
+      :  (_, [> `Read | `Write ]) Veins.Ctx.t
+      -> template:Id.Template.t
+      -> Id.Question.t
+      -> bool
+      -> (unit, Error.t) result Lwt.t
+  end
+
+  module Questionnaires : sig
+    val instantiate
+      :  (_, [> `Read | `Write ]) Veins.Ctx.t
+      -> ?id:Id.Questionnaire.t
+      -> Id.Template.t
+      -> (Id.Questionnaire.t, Error.t) result Lwt.t
+
+    val find
+      :  (_, [> `Read ]) Veins.Ctx.t
+      -> Id.Questionnaire.t
+      -> Questionnaire.t option Lwt.t
+
+    val find_many
+      :  (_, [> `Read ]) Veins.Ctx.t
+      -> Id.Questionnaire.t list
+      -> Questionnaire.t list Lwt.t
+
+    module File_owner = File_owner
+
+    val find_file
+      :  (_, [> `Read ]) Veins.Ctx.t
+      -> Id.Storage.t
+      -> File_owner.t option Lwt.t
+
+    val answer
+      :  (Veins.Ctx.no_transaction, [> `Read | `Write ]) Veins.Ctx.t
+      -> required:Questionnaire.Required.t
+      -> Id.Questionnaire.t
+      -> (Id.Question.t * Answer_input.t) list
+      -> (unit, Error.t) result Lwt.t
+
+    val answer_texts
+      :  (_, [> `Read | `Write ]) Veins.Ctx.t
+      -> required:Questionnaire.Required.t
+      -> Id.Questionnaire.t
+      -> (Id.Question.t * string option) list
+      -> (unit, Error.t) result Lwt.t
+
+    val delete
+      :  (_, [> `Read | `Write ]) Veins.Ctx.t
+      -> Id.Questionnaire.t list
+      -> unit Lwt.t
+  end
+
+  module Maintenance : sig
+    module Report = Report
+
+    val sweep
+      :  (Veins.Ctx.no_transaction, [> `Read | `Write ]) Veins.Ctx.t
+      -> ?grace:Ptime.Span.t
+      -> ?limit:int
+      -> unit
+      -> Report.t Lwt.t
+
+    val flush : unit -> unit Lwt.t
+  end
+end
+
+(* At most one error: with an invalid encoding the length is meaningless. *)
+let check_field ~field ~max value : Error.Definition.t list =
+  match Utf8.length value with
+  | None -> [ Error.Definition.Invalid_encoding field ]
+  | Some length when length > max -> [ Error.Definition.Too_long { field; max } ]
+  | Some _ -> []
+;;
+
+(* [label] is trimmed already. *)
+let check_template ~label ~description =
+  let label =
+    if String.equal label ""
+    then [ Error.Definition.Empty "label" ]
+    else check_field ~field:"label" ~max:Limits.template_label label
+  in
+  let description =
+    match description with
+    | None -> []
+    | Some description ->
+      check_field ~field:"description" ~max:Limits.template_description description
+  in
+  match label @ description with
+  | [] -> Ok ()
+  | errors -> Error (Error.Invalid_template errors)
+;;
+
+(* The id is reported first, so a retry with the same id and label sees
+   [Template_exists] for the template it created. *)
+let template_taken id ~label probed =
+  if List.exists (fun (found, _) -> Id.Template.equal found id) probed
+  then Some (Error.Template_exists id)
+  else if List.exists (fun (_, found) -> String.equal found label) probed
+  then Some (Error.Template_label_taken label)
+  else None
+;;
+
+let check_question (question : Question.t) ~order =
+  let definition =
+    match Question.check question with
+    | Ok () -> []
+    | Error errors -> errors
+  in
+  match
+    definition @ if order < 0 then [ Error.Definition.Invalid_order order ] else []
+  with
+  | [] -> Ok ()
+  | errors -> Error (Error.Invalid_question { question = question.id; errors })
+;;
+
+let submitted inputs =
+  List.map (fun (question, input) -> question, Validation.Submitted input) inputs
+;;
+
+let has_file inputs =
+  List.exists
+    (fun (_, (input : Answer_input.t)) ->
+       match input with
+       | File _ -> true
+       | Text _ | Clear -> false)
+    inputs
+;;
+
+(* Inputs for the plan under the lock: a submitted file becomes the one the
+   first plan stored, checked against the reloaded definition without being
+   decoded again. *)
+let with_uploaded uploads inputs =
+  let uploaded =
+    List.fold_left
+      (fun uploaded (question, file) -> Id.Question.Map.add question file uploaded)
+      Id.Question.Map.empty
+      uploads
+  in
+  List.map
+    (fun (question, (input : Answer_input.t)) ->
+       match input, Id.Question.Map.find_opt question uploaded with
+       | File _, Some file -> question, Validation.Uploaded file
+       | (File _ | Text _ | Clear), _ -> question, Validation.Submitted input)
+    inputs
+;;
+
+let report_of ({ claimed; deleted; failed } : Ledger.report) : Report.t =
+  { claimed; deleted; failed }
+;;
+
+let questionnaire_of ({ questionnaire; _ } : Repo.loaded) = questionnaire
+
+let storage_ids uploads =
+  List.map (fun (_, (file : Validation.file)) -> file.storage_id) uploads
+;;
+
+module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
+  module Db = Db
+  module Repo = Repo.Make (Db)
+  module Ledger = Ledger.Make (Db) (St)
+  module Tx = Tx.Make (Db)
+
+  module Templates = struct
+    let create ctx ?(id = Id.Template.create ()) ~label ?description () =
+      let label = Sanitize.label label in
+      match check_template ~label ~description with
+      | Error _ as error -> Lwt.return error
+      | Ok () ->
+        Tx.run ctx (fun tx ->
+          let* probed = Repo.probe_template tx id ~label in
+          match template_taken id ~label probed with
+          | Some error -> Lwt.return_error error
+          | None ->
+            let* inserted = Repo.insert_template tx id ~label ~description in
+            (match inserted with
+             | Some (_ : int) -> Lwt.return_ok id
+             | None ->
+               (* Nothing was written: a concurrent call took the id or label
+                  after the probe and has committed, so a locking probe sees
+                  it. *)
+               let+ probed = Repo.probe_template_latest tx id ~label in
+               Error
+                 (Option.value
+                    (template_taken id ~label probed)
+                    ~default:(Error.Template_exists id))))
+    ;;
+
+    let find ctx id = Repo.find_template ctx id
+    let find_by_label ctx label = Repo.find_template_by_label ctx (Sanitize.label label)
+
+    let add_question ctx ~template ~order (question : Question.t) =
+      match check_question question ~order with
+      | Error _ as error -> Lwt.return error
+      | Ok () ->
+        Tx.run ctx (fun tx ->
+          (* The template's lock serialises its mapping writers, so the probe
+             stays valid until the insert. *)
+          let* locked = Repo.lock_template tx template in
+          match locked with
+          | None -> Lwt.return_error (Error.Template_not_found template)
+          | Some internal ->
+            let* probe = Repo.probe_question tx ~template:internal question.id ~order in
+            if probe.question_exists
+            then Lwt.return_error (Error.Question_exists question.id)
+            else if probe.order_taken
+            then Lwt.return_error (Error.Question_order_taken { template; order })
+            else
+              let* question_id = Repo.insert_question tx question in
+              let+ () =
+                Repo.insert_mapping
+                  tx
+                  ~template:internal
+                  ~question:question_id
+                  ~order
+                  ~required:question.required
+              in
+              Ok ())
+    ;;
+
+    let set_required ctx ~template question required =
+      let* mapping = Repo.find_mapping ctx ~template question in
+      match mapping with
+      | None -> Lwt.return_error (Error.Question_not_in_template { template; question })
+      | Some mapping ->
+        let+ () = Repo.set_required ctx ~mapping required in
+        Ok ()
+    ;;
+  end
+
+  module Questionnaires = struct
+    module File_owner = File_owner
+
+    let insert ctx id ~template =
+      let+ inserted = Repo.insert_questionnaire ctx id ~template in
+      match inserted with
+      | Some (_ : int) -> Ok id
+      | None -> Error (Error.Template_not_found template)
+    ;;
+
+    let instantiate ctx ?id template =
+      match id with
+      | None -> insert ctx (Id.Questionnaire.create ()) ~template
+      | Some id ->
+        let* exists = Repo.questionnaire_exists ctx id in
+        if exists
+        then Lwt.return_error (Error.Questionnaire_exists id)
+        else insert ctx id ~template
+    ;;
+
+    let find ctx id =
+      let+ loaded = Repo.load ctx id in
+      Option.map questionnaire_of loaded
+    ;;
+
+    let find_many ctx ids =
+      let+ loaded = Repo.load_many ctx ids in
+      List.map questionnaire_of loaded
+    ;;
+
+    let find_file ctx id =
+      let+ found = Repo.find_file ctx id in
+      Option.map
+        (fun ({ questionnaire; question; file } : Rows.file_owner) : File_owner.t ->
+           { questionnaire; question; file })
+        found
+    ;;
+
+    let apply tx : Plan.write -> unit Lwt.t = function
+      | Upsert answer -> Repo.upsert_answer tx answer
+      | Delete { questionnaire; template; mapping } ->
+        Repo.delete_answer tx ~questionnaire ~template ~mapping
+    ;;
+
+    (* Reloads the questionnaire for [write], which holds its lock [locked].
+
+       Plain read first: on MariaDB a locking read of the answers takes
+       shared gap locks on their unique index, where writers of other
+       questionnaires insert, and deadlocks them. The plain read is current
+       if the read view starts at it, after the lock, as in every transaction
+       ask starts. A host's transaction that read earlier may have an older
+       view; since every writer bumps the version under the lock, a load with
+       the lock's internal id and version is current. Otherwise the locking
+       read reloads them, accepting its gap locks (MariaDB only) on this rare
+       path.
+
+       Template and questions share the answers' read view, so an older view
+       may predate a concurrent [add_question] or [set_required]. The write
+       is then ordered before that change, which reads no answers, so the
+       outcome is still that of a serial order. *)
+    let reload tx id (locked : Rows.locked) =
+      let* loaded = Repo.load tx id in
+      match loaded with
+      | Some loaded
+        when Int.equal loaded.id locked.id && Int.equal loaded.version locked.version ->
+        Lwt.return_some loaded
+      | Some _ | None -> Repo.load_locked tx id
+    ;;
+
+    (* Locks, reloads, plans and writes in one transaction, bumping the
+       version if anything is written. Every error but [Conflict] is decided
+       before the first write; [Conflict] comes from activating uploads,
+       which only [answer] has, in its own transaction. Returns the released
+       files, to delete after the commit. *)
+    let write ctx ~required id inputs =
+      Tx.run ctx (fun tx ->
+        let* locked = Repo.lock_questionnaire tx id in
+        let* loaded =
+          match locked with
+          | None -> Lwt.return_none
+          | Some locked -> reload tx id locked
+        in
+        match loaded with
+        | None -> Lwt.return_error (Error.Questionnaire_not_found id)
+        | Some loaded ->
+          (match Plan.make ~required loaded inputs with
+           | Error _ as error -> Lwt.return error
+           | Ok { writes; uploads; releases } ->
+             let* activated =
+               match uploads with
+               | [] -> Lwt.return_ok ()
+               | uploads -> Ledger.activate tx (storage_ids uploads)
+             in
+             (match activated with
+              | Error _ as error -> Lwt.return error
+              | Ok () ->
+                let* () = Lwt_list.iter_s (apply tx) writes in
+                let* () =
+                  match writes with
+                  | [] -> Lwt.return_unit
+                  | _ :: _ -> Repo.bump_version tx loaded.id
+                in
+                let+ () = Ledger.add_released tx releases in
+                Ok releases)))
+    ;;
+
+    let upload (file : Validation.file) =
+      St.upload
+        ~id:file.storage_id
+        ~filename:file.filename
+        ~size:file.size
+        ~mime:file.mime
+        ~base64:file.base64
+    ;;
+
+    (* Any failure before the answers are written deletes the files again,
+       including ones never stored, which the storage allows. *)
+    let store_and_write ctx ~required id inputs uploads =
+      let ids = storage_ids uploads in
+      let* written =
+        Lwt.catch
+          (fun () ->
+             let* () = Ledger.add_pending ctx ids in
+             let* () = Lwt_list.iter_s (fun (_, file) -> upload file) uploads in
+             write ctx ~required id (with_uploaded uploads inputs))
+          (fun exn ->
+             let* () = Ledger.discard ctx ids in
+             Lwt.reraise exn)
+      in
+      match written with
+      | Ok releases ->
+        let+ () = Ledger.release_now ctx releases in
+        Ok ()
+      | Error _ as error ->
+        let+ () = Ledger.discard ctx ids in
+        error
+    ;;
+
+    let answer ctx ~required id inputs =
+      if not (has_file inputs)
+      then
+        let* written = write ctx ~required id (submitted inputs) in
+        match written with
+        | Error _ as error -> Lwt.return error
+        | Ok releases ->
+          let+ () = Ledger.release_now ctx releases in
+          Ok ()
+      else
+        (* Validate files in full on an unlocked load first: uploads must not
+           run inside the transaction. The plan under the lock checks again. *)
+        let* loaded = Repo.load ctx id in
+        match loaded with
+        | None -> Lwt.return_error (Error.Questionnaire_not_found id)
+        | Some loaded ->
+          (match Plan.make ~required loaded (submitted inputs) with
+           | Error _ as error -> Lwt.return error
+           | Ok { uploads; _ } -> store_and_write ctx ~required id inputs uploads)
+    ;;
+
+    let answer_texts ctx ~required id texts =
+      let inputs =
+        List.map
+          (fun (question, text) ->
+             ( question
+             , match text with
+               | Some text -> Answer_input.Text text
+               | None -> Answer_input.Clear ))
+          texts
+      in
+      let* written = write ctx ~required id (submitted inputs) in
+      match written with
+      | Error _ as error -> Lwt.return error
+      | Ok releases ->
+        let+ () = Ledger.release ctx releases in
+        Ok ()
+    ;;
+
+    let delete ctx ids =
+      match ids with
+      | [] -> Lwt.return_unit
+      | ids ->
+        (* Locking first keeps a concurrent [answer] from adding a file
+           between collecting the files and the delete. *)
+        let* released =
+          Db.with_transaction ctx (fun tx ->
+            let* (_ : int) = Repo.lock_questionnaires tx ids in
+            let* released = Repo.release_questionnaire_files tx ids in
+            let+ () = Repo.delete_questionnaires tx ids in
+            released)
+        in
+        Ledger.release ctx released
+    ;;
+  end
+
+  module Maintenance = struct
+    module Report = Report
+
+    let sweep ctx ?grace ?limit () =
+      let+ report = Ledger.sweep ctx ?grace ?limit () in
+      report_of report
+    ;;
+
+    let flush = Ledger.flush
+  end
+end

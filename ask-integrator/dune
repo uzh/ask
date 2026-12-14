@@ -1,0 +1,13 @@
+(library
+ (name ask_integrator)
+ (public_name ask-integrator)
+ (libraries ask veins caqti lwt uuidm ptime logs)
+ (private_modules sql bucket rows requests repo)
+ (preprocess
+  (pps ppx_deriving.eq ppx_deriving.show)))
+
+; Bucket is private to ask: compile its source here too, so both libraries
+; pad IN lists to the same sizes. It needs caqti only.
+
+(copy_files
+ (files ../ask/bucket.{ml,mli}))

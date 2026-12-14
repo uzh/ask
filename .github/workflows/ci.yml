@@ -1,0 +1,324 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  OCAML_VERSION: "5.5.2"
+  OPAM_DUNE_LINT: opam-dune-lint.0.6
+  OPAM_AUDIT: opam-audit.0.0.2
+  SEMGREP_VERSION: "1.189.0"
+  GITLEAKS_VERSION: "8.30.1"
+
+jobs:
+  setup:
+    name: Setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      deps-key: ${{ steps.keys.outputs.deps }}
+      tools-key: ${{ steps.keys.outputs.tools }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The key hashes the opam files, whose pin-depends hold the veins pin: a new pin rebuilds
+      # the switch.
+      - name: Compute cache keys
+        id: keys
+        run: |
+          echo "deps=ask-deps-v2-${{ runner.os }}-${{ runner.arch }}-ocaml-${OCAML_VERSION}-${{ hashFiles('*.opam', '.ocamlformat') }}" >> "$GITHUB_OUTPUT"
+          echo "tools=ask-tools-v1-${{ runner.os }}-${{ runner.arch }}-ocaml-${OCAML_VERSION}-${OPAM_DUNE_LINT}-${OPAM_AUDIT}" >> "$GITHUB_OUTPUT"
+
+      - name: Look up the dependency switch
+        id: deps
+        uses: actions/cache/restore@v6
+        with:
+          path: _opam
+          key: ${{ steps.keys.outputs.deps }}
+          lookup-only: true
+
+      - name: Look up the dependency list
+        id: export
+        uses: actions/cache/restore@v6
+        with:
+          path: ask-deps.export
+          key: ${{ steps.keys.outputs.deps }}-export
+          lookup-only: true
+
+      - name: Look up the tools switch
+        id: tools
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/tools/_opam
+          key: ${{ steps.keys.outputs.tools }}
+          lookup-only: true
+
+      - name: Set up OCaml
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ${{ env.OCAML_VERSION }}
+
+      - name: Install ask's dependencies
+        if: steps.deps.outputs.cache-hit != 'true' || steps.export.outputs.cache-hit != 'true'
+        run: |
+          make deps
+          opam install --yes "ocamlformat.$(sed -n 's/^version *= *//p' .ocamlformat)"
+          opam switch export ask-deps.export
+
+      - name: Save the dependency switch
+        if: steps.deps.outputs.cache-hit != 'true' || steps.export.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: _opam
+          key: ${{ steps.keys.outputs.deps }}
+
+      - name: Save the dependency list
+        if: steps.deps.outputs.cache-hit != 'true' || steps.export.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ask-deps.export
+          key: ${{ steps.keys.outputs.deps }}-export
+
+      - name: Install the CI tools in a switch of their own
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          opam switch create ~/tools "ocaml-base-compiler.${OCAML_VERSION}" --no-switch
+          opam install --yes --switch ~/tools "$OPAM_DUNE_LINT" "$OPAM_AUDIT"
+
+      - name: Save the tools switch
+        if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/tools/_opam
+          key: ${{ steps.keys.outputs.tools }}
+
+  formatting:
+    name: Code formatting
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ${{ env.OCAML_VERSION }}
+      - name: Restore ask's dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: _opam
+          key: ${{ needs.setup.outputs.deps-key }}
+          fail-on-cache-miss: true
+
+      - name: ocamlformat
+        run: opam exec -- dune build @fmt
+
+  linting:
+    name: Code linting
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ${{ env.OCAML_VERSION }}
+      - name: Restore ask's dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: _opam
+          key: ${{ needs.setup.outputs.deps-key }}
+          fail-on-cache-miss: true
+      - name: Restore the CI tools
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/tools/_opam
+          key: ${{ needs.setup.outputs.tools-key }}
+          fail-on-cache-miss: true
+
+      - name: Generated opam files are up to date
+        run: |
+          opam exec -- dune build ask.opam ask-integrator.opam
+          git diff --exit-code -- '*.opam'
+
+      - name: opam lint
+        if: success() || failure()
+        run: opam lint ./*.opam
+
+      - name: Dependencies declared (opam-dune-lint)
+        if: success() || failure()
+        env:
+          OPAMSWITCH: ${{ github.workspace }}
+        run: opam exec -- ~/tools/_opam/bin/opam-dune-lint
+
+  documentation:
+    name: Documentation
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ${{ env.OCAML_VERSION }}
+      - name: Restore ask's dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: _opam
+          key: ${{ needs.setup.outputs.deps-key }}
+          fail-on-cache-miss: true
+
+      - name: odoc (warnings are errors)
+        env:
+          ODOC_WARN_ERROR: "true"
+        run: opam exec -- dune build @doc
+
+  test:
+    name: Type checking and tests (PostgreSQL ${{ matrix.postgres }})
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # 18 as in the devcontainer, plus the newest major. MariaDB is 10.6 in both legs.
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["18", "19"]
+
+    # Non-UTC TZ on purpose: the tests check that sessions are pinned to UTC.
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MYSQL_USER: admin
+          MYSQL_PASSWORD: password
+          MYSQL_DATABASE: development
+          MYSQL_ROOT_PASSWORD: password
+          TZ: Europe/Zurich
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: root
+          POSTGRES_PASSWORD: root
+          POSTGRES_DB: development
+          TZ: Europe/Zurich
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U root -d development"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ${{ env.OCAML_VERSION }}
+      - name: Restore ask's dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: _opam
+          key: ${{ needs.setup.outputs.deps-key }}
+          fail-on-cache-miss: true
+
+      - name: Install the switch's system libraries
+        run: |
+          read -r -a packages <<< "$(opam list --installed --external | tr '\n' ' ')"
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends "${packages[@]}"
+
+      - name: Build and type-check
+        run: opam exec -- dune build @all
+
+      - name: Create the test databases and role users
+        run: |
+          docker exec -i ${{ job.services.mariadb.id }} mariadb -uroot -ppassword < .devcontainer/init-mariadb/01.sql
+          docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U root -d development < .devcontainer/init-postgres/01.sql
+
+      # The test setup drops every table of its database, hence ask_test.
+      # ASK_REQUIRE_DATABASES makes a suite whose URL is unset fail instead of skip.
+      - name: Run tests
+        env:
+          ASK_REQUIRE_DATABASES: "1"
+          MARIADB_URL: mariadb://admin:password@127.0.0.1:3306/ask_test
+          MARIADB_READER_URL: mariadb://ask_reader:reader@127.0.0.1:3306/ask_test
+          MARIADB_WRITER_URL: mariadb://ask_writer:writer@127.0.0.1:3306/ask_test
+          MARIADB_MIGRATOR_URL: mariadb://ask_migrator:migrator@127.0.0.1:3306/ask_test
+          POSTGRES_URL: postgresql://root:root@127.0.0.1:5432/ask_test
+          POSTGRES_READER_URL: postgresql://ask_reader:reader@127.0.0.1:5432/ask_test
+          POSTGRES_WRITER_URL: postgresql://ask_writer:writer@127.0.0.1:5432/ask_test
+          POSTGRES_MIGRATOR_URL: postgresql://ask_migrator:migrator@127.0.0.1:5432/ask_test
+        run: opam exec -- dune test
+
+  package-scan:
+    name: Package security scan
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Restore the CI tools
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/tools/_opam
+          key: ${{ needs.setup.outputs.tools-key }}
+          fail-on-cache-miss: true
+      - name: Restore the dependency list
+        uses: actions/cache/restore@v6
+        with:
+          path: ask-deps.export
+          key: ${{ needs.setup.outputs.deps-key }}-export
+          fail-on-cache-miss: true
+
+      - name: opam-audit
+        run: ~/tools/_opam/bin/opam-audit --switch-export ask-deps.export
+
+  sast:
+    name: SAST
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Semgrep (OCaml rules)
+        run: >-
+          pipx run --spec "semgrep==${SEMGREP_VERSION}" semgrep scan
+          --config p/ocaml --error --metrics=off
+
+  secret-detection:
+    name: Secret detection
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "${base}/${archive}"
+          curl -sSfLO "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " ${archive}\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "${archive}" gitleaks
+      - name: gitleaks
+        run: ${{ runner.temp }}/gitleaks git --redact --verbose .
