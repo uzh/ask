@@ -2,7 +2,9 @@
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
-## [0.3.0] - Unreleased
+## [unreleased]
+
+## [0.3.0] - 2026-12-14
 
 ask and ask-integrator are rewritten on [veins](https://github.com/uzh/veins) instead of Sihl. The README describes the new wiring. The entries under Changed and Removed break compatibility with 0.2.
 
@@ -61,6 +63,8 @@ ask and ask-integrator are rewritten on [veins](https://github.com/uzh/veins) in
 
 - **Sihl.** The packages no longer depend on `sihl`, `sihl-storage`, `conformist`, `yojson` or `str`. There are no lifecycles and no service registration.
 - **Public test helpers and `clean`.** Test cleaners delete the rows of `Ask.Migration.tables` and `Ask_integrator.Migration.tables`.
+- The opam lock files `ask.opam.locked` and `ask-integrator.opam.locked`. The bounds in `dune-project` and the veins pin in `ask.opam.template` replace them.
+- The GitLab CI configuration (`.gitlab-ci.yml`). CI runs on GitHub Actions (`.github/workflows/ci.yml`).
 
 ### Fixed
 
@@ -78,5 +82,6 @@ ask and ask-integrator are rewritten on [veins](https://github.com/uzh/veins) in
 
 Sihl-based release, MariaDB only.
 
-[0.3.0]: https://github.com/uzh/ask/compare/0.2.0...HEAD
+[unreleased]: https://github.com/uzh/ask.git
+[0.3.0]: https://github.com/uzh/ask/releases/tag/0.3.0
 [0.2.0]: https://github.com/uzh/ask/releases/tag/0.2.0
