@@ -1,6 +1,5 @@
-(* ask's integration tests on MariaDB: MARIADB_URL, and MARIADB_WRITER_URL /
-   MARIADB_MIGRATOR_URL for the roles' own users (see the README). Without
-   MARIADB_URL the tests are skipped. *)
+(* ask's integration tests on MariaDB. Skipped without MARIADB_URL; see Env
+   for the roles' URLs. *)
 
 let env = "MARIADB"
 

@@ -1,21 +1,18 @@
 (** Every SQL text of the integrator, per dialect.
 
-    The conventions are ask's: parameters are [?]; a UUID column is only ever
-    selected through [Veins.Dialect.uuid_select_fragment] and compared or
-    written through [Veins.Dialect.uuid_value_fragment]; every UPDATE sets
-    [updated] itself.
+    As in ask: parameters are [?]; UUID columns are selected only through
+    [Veins.Dialect.uuid_select_fragment] and compared or written through
+    [Veins.Dialect.uuid_value_fragment]; every UPDATE sets [updated].
 
-    {b Locks before reads.} A writer takes all of its row locks
-    ([FOR UPDATE], and the share lock on templates) before its first plain
-    read, and reads plainly after them. Under MariaDB's REPEATABLE READ the
-    read view opens at the transaction's first plain read, so it opens after
-    the locks were granted and sees what the previous holders committed;
-    under PostgreSQL's READ COMMITTED every statement takes a fresh
-    snapshot. The reads are not locking reads ([LOCK IN SHARE MODE]) on
-    MariaDB because a locking read that finds no row takes a gap lock, and
-    two writers that hold the same gap lock deadlock on their inserts into
-    it: fresh handlers and questionnaires all fall into the last gap of the
-    link indexes. *)
+    {b Locks before reads.} A writer takes all its row locks ([FOR UPDATE],
+    and the share lock on templates) before its first plain read. MariaDB's
+    REPEATABLE READ opens the read view at that read, after the locks, so it
+    sees what the previous holders committed; PostgreSQL's READ COMMITTED
+    takes a fresh snapshot per statement. The reads are not locking reads
+    ([LOCK IN SHARE MODE]): on MariaDB a locking read that finds no row takes
+    a gap lock, and two writers holding the same gap lock deadlock on their
+    inserts into it, as fresh handlers and questionnaires all fall into the
+    last gap of the link indexes. *)
 
 type t = Veins.Dialect.kind -> string
 
@@ -52,8 +49,9 @@ val handler_lock : t
 val handler_lock_by_member : t
 
 (** Inserts a handler unless the member has one under the member label,
-    without raising in either case, and leaves the row locked: [ON DUPLICATE KEY UPDATE id = id] on MariaDB, [ON CONFLICT … DO UPDATE] of
-    nothing on PostgreSQL. Parameters: id, member id, member label. *)
+    never raising, and leaves the row locked ([ON DUPLICATE KEY UPDATE] or
+    [ON CONFLICT … DO UPDATE] of nothing). Parameters: id, member id, member
+    label. *)
 val handler_ensure : t
 
 (** The handlers that use an id or a member and member label. Parameters:
@@ -61,8 +59,9 @@ val handler_ensure : t
 val handler_probe : t
 
 (** Inserts a handler. Parameters: id, member id, member label. Row: the
-    internal id. On PostgreSQL a conflict returns no row ([ON CONFLICT DO NOTHING]), so the transaction stays usable; on MariaDB it raises, as the
-    probe before it makes that a race between two calls only. *)
+    internal id. On PostgreSQL a conflict returns no row
+    ([ON CONFLICT DO NOTHING]) and the transaction stays usable; on MariaDB
+    it raises, which the probe before it limits to races between calls. *)
 val handler_insert : t
 
 (** Sets [updated] of a handler to now. Parameter: internal id. *)
@@ -89,9 +88,9 @@ val questionnaires_linked : int -> t
 
 (** {1 Links} *)
 
-(** The table and columns that [Db.populate] fills with links: internal
-    handler id, internal questionnaire id, label. No UUID column, which
-    veins' MariaDB populate would store raw. *)
+(** The table and columns [Db.populate] fills with links: internal handler
+    id, internal questionnaire id, label. No UUID column, which veins'
+    MariaDB populate would store raw. *)
 val links_table : string
 
 val links_columns : string list

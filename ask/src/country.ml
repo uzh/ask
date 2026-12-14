@@ -1,5 +1,5 @@
-(* QLU's list (app/context/utils/countries.ml), unchanged: stored country answers are
-   these names, so changing a name would make existing answers invalid. *)
+(* From QLU's app/context/utils/countries.ml. Never rename: stored answers
+   are these names. *)
 let all =
   [ "AF", "Afghanistan"
   ; "AX", "Åland Islands"
@@ -259,7 +259,6 @@ let all =
 
 let other = "other"
 
-(* Built once: validation looks a name up for every country answer. *)
 let names =
   let table = Hashtbl.create (List.length all) in
   List.iter (fun (_, name) -> Hashtbl.replace table name ()) all;

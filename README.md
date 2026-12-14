@@ -1,56 +1,28 @@
 # ask
 
-Questionnaires for OCaml applications: templates of typed questions, answers
-to them and uploaded files, stored in MariaDB or PostgreSQL through
-[veins](https://github.com/uzh/veins).
+Questionnaires for OCaml applications: templates of typed questions, the answers to them and uploaded files, stored in MariaDB or PostgreSQL through [veins](https://github.com/uzh/veins).
 
 ## Overview
 
-The repository holds two opam packages:
+- **ask** stores templates, their questions, questionnaires (one person's answers to a template) and uploaded files, and validates every answer against its question.
+- **ask-integrator** links labelled questionnaires to a *member*, such as a user's uuid, through a *handler*: one per member and member label. A questionnaire belongs to at most one handler.
 
-- **ask** (library `ask`) stores templates, their questions, questionnaires
-  (one person's answers to a template) and the files uploaded as answers. It
-  validates every answer against the question's definition.
-- **ask-integrator** (library `ask-integrator`) links labelled questionnaires
-  to a *member*, such as a user's uuid, through a *handler*. A member has one
-  handler per member label, and a questionnaire belongs to at most one handler.
+The host owns the infrastructure: its veins pools run every statement as the role of the context it passes in (ask needs row grants only), it registers and runs ask's migrations, and it passes a file store (`Ask.Storage.S`). Questions are text (with an optional regex), country, select, yes/no, date, year or file. Operations return `result` values with typed errors (`Ask.Error.t`, `Ask_integrator.Error.t`) and raise no exception of their own. The `.mli` files are the API reference (`make doc`).
 
-The host owns the infrastructure, and ask only uses it:
+Ids are typed but not capabilities (they come from a non-cryptographic generator): check that a client may act on an id it sent, see [Serving files](#serving-files).
 
-- **Pools and roles.** The host's veins pools run every statement, as the role
-  of the context the host passes in. ask needs row grants only (`SELECT`,
-  `INSERT`, `UPDATE`, `DELETE`).
-- **Migrations.** ask's schema comes as `Veins.Migration.t` values. The host
-  registers them next to its own and runs them.
-- **File storage.** ask stores no file itself. The host passes a module of
-  type `Ask.Storage.S`, and ask calls it to store and delete files.
-
-Questions are text (with an optional regex), country, select, yes/no, date,
-year or file questions. Domain outcomes are `result` values with typed errors
-(`Ask.Error.t`, `Ask_integrator.Error.t`), and neither library raises an
-exception of its own.
-
-Ids are typed (`Ask.Id.Template.t`, `Ask.Id.Questionnaire.t`, …) but they are
-not capabilities: they come from a non-cryptographic generator. Check that a
-client may act on a questionnaire or a file before using an id it sent (see
-[Serving files](#serving-files)).
-
-ask is tested on MariaDB 10.6 and PostgreSQL 18 and 19. On PostgreSQL it
-assumes the default isolation level, `READ COMMITTED`.
+ask is tested on MariaDB 10.6 and PostgreSQL 18 and 19. On PostgreSQL it assumes the default isolation level, `READ COMMITTED`.
 
 ## Installation
 
-veins is not on opam-repository yet. ask's opam file pins it (`pin-depends`), so
-pinning ask pins veins too:
+veins is not on opam-repository yet. ask's opam file pins it (`pin-depends`), so pinning ask pins veins too:
 
 ```sh
 opam pin add ask git+https://github.com/uzh/ask.git#0.3.0
 opam pin add ask-integrator git+https://github.com/uzh/ask.git#0.3.0
 ```
 
-Then name the libraries in dune, with the veins driver library of your
-database (`veins.mariadb` or `veins.postgresql`, which veins installs when
-`caqti-driver-mariadb` or `caqti-driver-postgresql` is installed):
+Add the veins driver of your database, `veins.mariadb` or `veins.postgresql` (installed with `caqti-driver-mariadb` or `caqti-driver-postgresql`):
 
 ```dune
 (executable
@@ -60,22 +32,13 @@ database (`veins.mariadb` or `veins.postgresql`, which veins installs when
 
 ## Wiring
 
-The code in this README is copied from
-[`test/unit/readme_example.ml`](test/unit/readme_example.ml), which is
-compiled and partly run by `dune test`.
-
-Apply `Ask.Make` to the host's pools and file store, then
-`Ask_integrator.Make` to the result, so that the integrator always runs on the
-same pools as ask. The host calls `start ()` (`Db.Pool.initialize`) once at
-startup, before `migrate` or any operation: until the database is registered,
-every statement fails with `Database not registered`.
+The OCaml code in this README is compiled by `dune test`, see [Keeping this README in sync](#keeping-this-readme-in-sync). Apply `Ask.Make` to the host's pools and file store, then `Ask_integrator.Make` to the result, so both run on the same pools. Call `start ()` before anything else: until then every statement fails with `Database not registered`.
 
 ```ocaml
 open Lwt.Syntax
 
-(* The host's pools. The generic driver keeps this example free of a database
-   driver. A host takes Veins_mariadb.Pools.Make or Veins_postgresql.Pools.Make
-   instead, whose driver also recognises lost connections. *)
+(* The host's pools. A real host uses Veins_mariadb.Pools.Make or
+   Veins_postgresql.Pools.Make, whose drivers also detect lost connections. *)
 module Db = Veins.Pools.Make (struct
     let database () =
       Veins.Database.create
@@ -91,17 +54,13 @@ module Db = Veins.Pools.Make (struct
 
 let main = Veins.Label.create "main"
 
-(* Registers the database with the pools. The host calls it once at startup,
-   before [migrate] or any operation: until then, every statement fails with
-   "Database not registered". *)
+(* Once at startup, before [migrate] or any operation. *)
 let start () = Db.Pool.initialize ()
 
-(* ask's statements need [`Read] and [`Write] (Ask.Needs), so a role of this
-   type may run every operation. *)
+(* ask's statements need [`Read] and [`Write] (Ask.Needs). *)
 let app : [ `Read | `Write ] Veins.Role.t = Veins.Role.v "app"
 
-(* The host's file store. This one keeps the files in memory; a real one writes
-   them to disk or to an object store. *)
+(* An in-memory file store; a real one writes to disk or an object store. *)
 module Files : sig
   include Ask.Storage.S
 
@@ -115,8 +74,7 @@ end = struct
     Lwt.return_unit
   ;;
 
-  (* ask may delete a file twice, or one that was never stored, so this must
-     not fail when the file is missing. *)
+  (* ask may delete a missing file: don't fail. *)
   let delete id =
     Hashtbl.remove files (Ask.Id.Storage.to_string id);
     Lwt.return_unit
@@ -131,29 +89,16 @@ module Handlers = Ask_integrator.Make (Ask_service)
 
 The file store's contract:
 
-- `upload ~id ~filename ~size ~mime ~base64` stores a file that ask validated.
-  ask created `id` and never reuses it. `size` is the decoded size, `mime` the
-  type ask sniffed from the content and `filename` the sanitised name. If it
-  raises, ask deletes the files it stored so far, writes nothing and re-raises.
-- `delete id` must succeed when the file doesn't exist, because ask may call
-  it more than once for the same id: to compensate, after a commit, and from
-  the sweeper.
-- ask calls neither while it holds a database connection, so a store that
-  uses the same pools can't make ask wait for itself.
+- `upload ~id ~filename ~size ~mime ~base64` stores a file ask validated. `id` is new; `size`, `mime` and `filename` are ask's (decoded size, sniffed type, sanitised name). If it raises, ask deletes what it stored in that call, writes nothing and re-raises.
+- `delete id` must succeed for a missing file: ask may delete an id more than once (compensation, after a commit, the sweeper).
+- ask calls neither while it holds a connection, so a store on the same pools can't make it wait for itself.
 
-For sihl-storage, `upload` calls `upload_base64` with a `Sihl_storage.file`
-whose `id` is `Ask.Id.Storage.to_string id`. `delete` must catch
-`Sihl_storage.Exception`, which sihl raises for a missing file.
+With sihl-storage, `upload` calls `upload_base64` with `id = Ask.Id.Storage.to_string id`, and `delete` catches `Sihl_storage.Exception`, which sihl raises for a missing file.
 
-A host defines its templates once, for example at startup or in a seed. A
-template's questions are added one by one: `Templates.add_question` checks the
-definition (`Ask.Question.check`) and refuses a question id that is already
-stored. Every operation is atomic on its own. To keep several of them all or
-nothing, run them in one transaction and raise to roll it back:
+Define templates once, at startup or in a seed. `Templates.add_question` checks the definition (`Ask.Question.check`) and refuses a question id that is already stored. Each operation is atomic; to make several all or nothing, run them in one transaction that rolls back on `Error`:
 
 ```ocaml
-(* Fixed ids, so that the host's code can name the template and its
-   questions. *)
+(* Fixed ids, so the host's code can refer to them. *)
 let personal_details =
   Ask.Id.Template.of_string_exn "e7f20021-9bdb-4759-b165-715a39f04954"
 ;;
@@ -176,10 +121,8 @@ let questions =
     ]
 ;;
 
-(* veins commits a transaction whose function returns, also with an [Error],
-   and rolls it back when the function raises. [in_transaction] turns an
-   [Error] into an exception inside the transaction and back into an [Error]
-   outside, so the transaction keeps all of its writes or none. *)
+(* veins commits when the function returns, even with an [Error]; this rolls
+   back on [Error] instead. *)
 let in_transaction (type error) f : (_, error) result Lwt.t =
   let module Abort = struct
     exception Abort of error
@@ -216,13 +159,10 @@ let create_personal_details () =
 
 ## Migrations
 
-ask's schema is `Ask.Migration.all`, and the integrator's is
-`Ask_integrator.Migration.all`. Neither library registers them: the host
-registers both, and runs them with its other migrations, after `start ()`:
+Neither library registers its migrations: the host registers `Ask.Migration.all`, then `Ask_integrator.Migration.all`, and runs them with its own after `start ()`:
 
 ```ocaml
-(* ask never registers its migrations: the host registers them next to its
-   own. The integrator's tables refer to ask's, so ask's come first. *)
+(* The integrator's tables refer to ask's, so ask's come first. *)
 let () =
   List.iter Veins.Migration.register (Ask.Migration.all @ Ask_integrator.Migration.all)
 ;;
@@ -231,64 +171,33 @@ module Migrations = Veins.Migration.App.Make (Db)
 
 let migrate () = Migrations.migrate main
 
-(* For a host whose migration set refuses migrations written before those it
-   applied: both packages' migrations, moved after the host's newest one and
-   still in their order. Register these instead of the ones above. *)
+(* For a host that refuses migrations older than its newest: both packages'
+   migrations, moved after it. Register these instead. *)
 let migrations_after_mine () =
   Ask_integrator.Migration.shift_written_at
     (Veins.Migration.ptime_of_string "2027-01-01T00:00:00Z")
 ;;
 ```
 
-- **Order.** The integrator's tables refer to ask's, so ask's migrations must
-  run first. Their `written_at` values (2026-12-11T12:00:00Z for ask, a minute
-  later for the integrator) keep that order. A host may move `written_at`, but
-  must keep ask's at or before the integrator's:
-  `Ask_integrator.Migration.shift_written_at` moves both together.
-- **Out of order.** veins' default set refuses a migration written before one
-  it has applied already. A host whose newest applied migration is younger than
-  ask's either registers `migrations_after_mine ()` instead, or allows the two
-  namespaces once with `~allow_out_of_order`.
-- **Namespaces.** The namespaces are `ask_202612111200` and
-  `ask_integrator_202612111201`. The step ids derive from them, so they never
-  change. A schema change in a later release is a new migration appended to
-  `all`; released migrations never change.
-- **Tables.** Every table name starts with `ask_`, which is reserved for ask.
-  The steps use plain `CREATE TABLE`, so a database that already has one of the
-  tables fails the step instead of continuing with a different schema.
-  `Ask.Migration.tables` and `Ask_integrator.Migration.tables` list the tables,
-  children first, for a test cleaner that deletes their rows (with `DELETE`,
-  because `TRUNCATE` needs more than row grants). Clean the integrator's tables
-  before ask's.
-- **Rights.** The migrations need DDL rights. The application's database user
-  needs only `SELECT`, `INSERT`, `UPDATE` and `DELETE` on ask's tables.
+- **Order.** The integrator's tables refer to ask's, so ask's run first; their `written_at` (2026-12-11T12:00:00Z, the integrator's a minute later) keeps that order. `Ask_integrator.Migration.shift_written_at` moves both together.
+- **Out of order.** veins' default set refuses a migration older than one it applied. A host with newer migrations registers `migrations_after_mine ()` instead, or allows the two namespaces once with `~allow_out_of_order`.
+- **Stable ids.** The namespaces are `ask_202612111200` and `ask_integrator_202612111201`, and the step ids derive from them. Released steps never change; later schema changes are appended.
+- **Tables** start with `ask_` and are created without `IF NOT EXISTS`, so an existing table fails the step. `Ask.Migration.tables` and `Ask_integrator.Migration.tables` list them children first, for test cleaners that `DELETE` their rows (`TRUNCATE` needs more than row grants); clean the integrator's first.
+- **Rights.** The migrations need DDL rights; the application needs only `SELECT`, `INSERT`, `UPDATE` and `DELETE`.
 
 ## Contexts and transactions
 
-Every operation takes a veins context, whose role must grant `` `Read `` (and
-`` `Write `` to write). A label context (`Db.label_ctx`) takes a connection per
-statement, a connection context (`Db.connection_ctx`) holds one, and a
-transaction context joins the host's transaction.
+Every operation takes a veins context whose role grants `` `Read `` (and `` `Write `` to write): a label context (`Db.label_ctx`, a connection per statement), a connection context, or a transaction context, which joins the host's transaction.
 
-**Pass a label context to `Questionnaires.answer` and `Maintenance.sweep`.**
-Both call the file store, and both must commit on their own:
-
-- They are typed `(Veins.Ctx.no_transaction, _) Veins.Ctx.t`, so the compiler
-  refuses a transaction context.
-- ask holds no connection while it calls the file store. A connection context
-  the caller holds around them would make a store that shares the pools check
-  out a second connection, and wait forever on a pool of one.
-- `answer_texts` and `Questionnaires.delete` delete the files they remove right
-  away when the context is not a transaction, so the same holds for them. In a
-  transaction, they delete the files in the background once it has committed,
-  and keep them when it rolls back.
+- **Pass a label context to `Questionnaires.answer` and `Maintenance.sweep`.** They call the file store and commit on their own. Their type refuses a transaction, and a connection held around them could make a store on a pool of one wait forever.
+- **`answer_texts` and `Questionnaires.delete`** delete the files they remove right away, or, in a transaction, once it has committed (and not at all if it rolls back).
+- **Call the integrator before the host's first read in a transaction.** Its writes lock before they probe. After an earlier read, on MariaDB (`REPEATABLE READ`) or on PostgreSQL above `READ COMMITTED`, the probes see a stale snapshot, and a conflict raises veins' unique-violation error instead of a typed error ([ask-integrator/src/service.mli](ask-integrator/src/service.mli) lists the cases). `answer_texts` may follow host reads: the questionnaire's `version` shows a stale snapshot, and it reads again.
 
 ```ocaml
 let member_label = "user"
 
-(* The user's personal details questionnaire. The first call creates the
-   user's handler and the questionnaire; concurrent first calls create one of
-   each. *)
+(* The user's questionnaire, created on the first call (once, also under
+   concurrent calls). *)
 let personal_details_of ctx user =
   let open Lwt_result.Syntax in
   let* handler =
@@ -303,26 +212,22 @@ let personal_details_of ctx user =
   | None -> Lwt.return_error (Ask_integrator.Error.Label_not_found "personal_details")
 ;;
 
-(* A form POST, with every field of the form as text or file. A blank text
-   keeps the stored answer. [`Except_files] reports the required questions,
-   except file questions, that are still unanswered after this call. *)
+(* A form POST. [`Except_files] reports required non-file questions that are
+   still unanswered. *)
 let save_form user inputs =
   let open Lwt_result.Syntax in
-  (* A label context: [answer] calls the file store, which must never wait for
-     a connection this request holds. *)
+  (* A label context: [answer] calls the file store. *)
   let ctx = Db.label_ctx ~role:app main in
   let* questionnaire = personal_details_of ctx user in
   Ask_service.Questionnaires.answer ctx ~required:`Except_files questionnaire inputs
   |> Lwt_result.map_error (fun error -> Ask_integrator.Error.Ask error)
 ;;
 
-(* Text answers also run in the host's own transaction, e.g. when an admin
-   creates a user with a name. *)
+(* Text answers can join the host's transaction. *)
 let create_user user ~first ~last =
   in_transaction (fun ctx ->
     let open Lwt_result.Syntax in
-    (* The integrator comes before the host's first read in this transaction,
-       so that its probes see what concurrent requests committed. *)
+    (* The integrator before the host's first read. *)
     let* questionnaire = personal_details_of ctx user in
     (* The host's INSERT INTO users runs on [ctx] here. *)
     Ask_service.Questionnaires.answer_texts
@@ -334,94 +239,36 @@ let create_user user ~first ~last =
 ;;
 ```
 
-**Call the integrator before the host's first read in a transaction.** The
-integrator's writing operations take their row locks before they read, so that
-their probes see what concurrent writers committed. After an earlier read in
-the same transaction, on MariaDB (`REPEATABLE READ` keeps the snapshot of the
-transaction's first read) or on PostgreSQL above `READ COMMITTED`, the probes
-read that older snapshot. A conflicting write then raises veins'
-unique-violation error instead of returning the typed error, `find_or_create`
-can return `Handler_not_found` for a handler created concurrently, and
-`Handlers.delete` keeps a questionnaire linked since. The integrator's own
-transactions, and a host transaction whose first read is the integrator's, as
-in `create_user` above, are not affected.
-
-`answer_texts` may follow the host's reads. It locks the questionnaire, and
-every write of its answers bumps the questionnaire's `version` under that
-lock, so a version that differs from the host's snapshot shows that the
-snapshot is stale; then it reads the committed answers again.
-
 How `answer` treats its inputs:
 
-- `Ask.Answer_input.Text s` answers with `s`. A blank `s` (empty, or only
-  white space, U+00A0 and U+3000 included) changes nothing: a required
-  question without an answer reports `Required`, and any other keeps its stored
-  answer. `Clear` removes an answer and deletes its file.
-- Text that is not valid UTF-8 or contains U+0000 is rejected as
-  `Invalid_encoding`: PostgreSQL can't store U+0000, so it is refused on both
-  dialects.
-- A text question's regex matches the whole answer, per character rather
-  than per byte: `.{1,3}` accepts `äöü`, and `[A-Za-zäöü]+` accepts `Müller`.
-  A class range needs ASCII endpoints (`[a-z]`, not `[à-ÿ]`), a regex names at
-  most 61 distinct non-ASCII characters, and `\w` and `[[:alpha:]]` count
-  every non-ASCII character as a letter. `Ask.Question.check` reports a regex
-  outside these limits as `Invalid_regex`.
-- `File { filename; base64 }` uploads a file. ask decodes it, measures its size
-  and sniffs its type from the content: a client declares neither.
-- `~required` says which questions the call doesn't list must be answered
-  afterwards: none (`` `Listed ``), the required questions except files
-  (`` `Except_files ``, for a form whose file fields upload separately), or
-  every required question (`` `All ``).
-- Text and file answers may be mixed in one call. Every problem is reported at
-  once, and nothing is written when there is one.
-
-Every `Error` an operation returns is decided before its first write, so it
-leaves nothing behind, also inside the host's transaction. A host that runs
-several operations in one transaction still needs `in_transaction` above to
-undo the earlier ones, because veins commits a transaction whose function
-returns.
+- `Ask.Answer_input.Text s` answers with `s`. A blank `s` (white space only, U+00A0 and U+3000 included) changes nothing: a required question without an answer reports `Required`, any other keeps its answer. `Clear` removes an answer and deletes its file.
+- Text must be valid UTF-8 without U+0000, which PostgreSQL can't store; otherwise it is `Invalid_encoding`.
+- A text question's regex matches the whole answer, per character: `.{1,3}` accepts `äöü`. Class ranges need ASCII endpoints (`[a-z]`, not `[à-ÿ]`), a regex names at most 61 distinct non-ASCII characters, and `\w` and `[[:alpha:]]` count every non-ASCII character as a letter. `Ask.Question.check` reports other regexes as `Invalid_regex`.
+- `File { filename; base64 }` uploads a file; ask decodes it and measures its size and type itself.
+- `~required` says which questions the call doesn't list must be answered afterwards: none (`` `Listed ``), the required ones except files (`` `Except_files ``) or every required one (`` `All ``).
+- Every problem is reported at once, and nothing is written when there is one. Every `Error` is decided before the first write, so it leaves nothing behind, also in the host's transaction; to undo earlier operations of that transaction, use `in_transaction` above.
 
 ## The sweeper
 
-ask stores a file before the transaction that saves its answer, and deletes a
-replaced or removed file after the transaction commits. It records both in the
-table `ask_storage_ledger`, so a crash or a failing delete can't lose track of
-a file: until a file is deleted, either an answer refers to it or the ledger
-lists it.
-
-`Maintenance.sweep` deletes the files of uploads that never committed (pending
-for longer than `grace`, 1 hour by default, on the database's clock) and the
-files whose delete after a commit failed, at most `limit` (1000 by default)
-per call:
+ask stores a file before the transaction that saves its answer, and deletes a replaced or removed file after the commit. Both are recorded in `ask_storage_ledger`, so until a file is deleted, an answer refers to it or the ledger lists it. `Maintenance.sweep` deletes the files of uploads that never committed (older than `grace`, 1 hour by default, on the database clock) and of deletes that failed, at most `limit` (1000 by default) per call:
 
 ```ocaml
-(* Run by the host's scheduler every hour, on a label context. *)
+(* Hourly, on a label context. *)
 let sweep () = Ask_service.Maintenance.sweep (Db.label_ctx ~role:app main) ()
 
-(* At shutdown, once the server takes no more requests: waits for the file
-   deletes that still run in the background. *)
+(* At shutdown: waits for the file deletes running in the background. *)
 let shutdown () = Ask_service.Maintenance.flush ()
 ```
 
-- Run it hourly. It is not needed for correctness: without it, such files stay
-  listed in the ledger.
-- `grace` must exceed the longest upload. If the sweeper claims an upload that
-  is still running, `answer` returns `Conflict` and the client retries.
-- It is idempotent and safe to run on several instances at once.
-- `Maintenance.flush` waits for the file deletes that run in the background
-  after a host's transaction committed: call it at shutdown, and in tests.
+Run it hourly. It is idempotent, safe on several instances at once, and not needed for correctness: without it, such files stay listed in the ledger. `grace` must exceed the longest upload; otherwise `answer` returns `Conflict` and the client retries. `Maintenance.flush` waits for the background deletes: call it at shutdown and in tests.
 
 ## Serving files
 
-ask doesn't read files back: the host serves them from its store, by
-`file.storage_id`. Before it does, it checks who may see the file:
-`Questionnaires.find_file` tells which questionnaire and question a stored file
-belongs to, and `Handlers.find_by_questionnaire` (or
-`Ask_integrator.Handler.has_questionnaire`) who owns that questionnaire.
+ask doesn't read files back: the host serves them from its store by `file.storage_id`. Before that, `Questionnaires.find_file` tells which questionnaire and question a file belongs to, and `Handlers.find_by_questionnaire` (or `Ask_integrator.Handler.has_questionnaire`) who owns that questionnaire.
 
 ```ocaml
-(* RFC 5987 encoding, since a sanitised filename may hold any character
-   except quotes and control characters. *)
+(* RFC 5987: a sanitised filename may hold any character but quotes and
+   control characters. *)
 let percent_encode s =
   let buffer = Buffer.create (String.length s) in
   String.iter
@@ -440,8 +287,7 @@ let headers (file : Ask.Answer.file) =
   ]
 ;;
 
-(* A download route: the file's headers and content, if [user] may see it.
-   The id comes from the client, and ids are not capabilities. *)
+(* A download route. Ids from clients are not capabilities: check the owner. *)
 let download user storage_id =
   let ctx = Db.label_ctx ~role:app main in
   let* owner = Ask_service.Questionnaires.find_file ctx storage_id in
@@ -457,45 +303,15 @@ let download user storage_id =
 ;;
 ```
 
-- **Headers.** Send `Content-Disposition: attachment`, so that the browser
-  downloads the file instead of showing it, and `X-Content-Type-Options:
-  nosniff`, so that it doesn't guess another type. The stored `mime` was
-  sniffed from the content when the file was uploaded.
-- **Filenames.** ask stores the filename sanitised (`Ask.Sanitize.filename`):
-  no path, no control characters or quotes, an extension that matches the
-  type, at most 255 code points.
-- **Request size.** A file arrives as base64 in memory, and ask decodes it once
-  to validate it. Cap the request body size in the host, above the largest
-  `max_file_size_mb` of its questions.
+Send `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`; the stored `mime` was sniffed from the content, and the filename is sanitised (`Ask.Sanitize.filename`: no path, controls or quotes, an extension matching the type, at most 255 code points). Files arrive as base64 in memory: cap the request body size above the largest `max_file_size_mb`.
 
 ## Error handling
 
-- **Domain errors** are `Error` values. `Ask.Error.t` names what went wrong,
-  with the ids involved. The integrator wraps the errors of the ask operations
-  it runs as `Ask_integrator.Error.Ask`.
-- **Invalid answers.** `Invalid_answers` lists every problem as
-  `(question id, Ask.Error.answer)`. `Ask.Error.message` gives an English text
-  for each, without ids or answer data, to show next to the question.
-  `Ask.Questionnaire.with_submitted` shows the rejected inputs in the
-  questionnaire, so the form can be rendered again as the user filled it in.
-  `Ask.Questionnaire.validate` checks inputs without writing anything.
-- **Conflict.** `Conflict` means that the sweeper claimed an upload that was
-  still running. Retry the call.
-- **Database failures** pass through as veins' exceptions, `Veins.Error.Failed`
-  and `Veins.Error.Exn`. `Db.is_connection_error` tells an outage from a failed
-  statement. The libraries find conflicts by probes under a lock before they
-  write, so a conflict doesn't abort the host's transaction. The one database
-  error they catch is MariaDB's duplicate key in `Templates.create`, which
-  undoes only that statement: a create that loses a race on the id or the
-  label returns `Template_exists` or `Template_label_taken`, as on
-  PostgreSQL. Races on keys the caller chose can still raise a unique
-  violation: the `?id` of `Questionnaires.instantiate` and
-  `Handlers.create`, two `Handlers.create` calls for the same member and member
-  label, or two `add_question` calls with the same new question. So can the
-  integrator's probes in a host transaction that read before them (see
-  [Contexts and transactions](#contexts-and-transactions)).
-- **File store failures** pass through as the store raised them, after ask has
-  deleted the files it stored in that call.
+- **Domain errors** are `Error` values naming the ids involved. The integrator wraps ask's as `Ask_integrator.Error.Ask`.
+- **`Invalid_answers`** lists every problem as `(question id, Ask.Error.answer)`. `Ask.Error.message` gives an English text without ids or answer data. `Ask.Questionnaire.with_submitted` shows a rejected form again as filled in; `Ask.Questionnaire.validate` checks inputs without writing.
+- **`Conflict`**: the sweeper claimed an upload that was still running. Retry.
+- **Database failures** pass through as `Veins.Error.Failed` and `Veins.Error.Exn`; `Db.is_connection_error` tells an outage from a failed statement. Conflicts are found by probes before any write, so they don't abort the host's transaction. Races on keys the caller chose can still raise a unique violation; [ask/src/service.mli](ask/src/service.mli) and [ask-integrator/src/service.mli](ask-integrator/src/service.mli) list them.
+- **File store failures** pass through after ask has deleted the files it stored in that call.
 
 ```ocaml
 (* What a form handler does with the outcome of [save_form]. *)
@@ -520,71 +336,30 @@ let message errors question =
 
 ### Devcontainer
 
-The project is set up for [Dev Containers](https://containers.dev/) (VS Code,
-or any tool that reads `.devcontainer/devcontainer.json`) with Docker or
-rootless Podman. It starts three services: the OCaml development container,
-MariaDB 10.6 and PostgreSQL 18. The development image
-(`.devcontainer/Dockerfile`) builds on the official `ocaml/opam` Debian 13
-image with OCaml 5.5.2 and opam 2.6, and includes hadolint and the GitButler
-CLI (`but`).
+`.devcontainer/` runs, with Docker or rootless Podman, the development container (Debian 13, OCaml 5.5.2, opam 2.6, hadolint, the GitButler CLI `but`), MariaDB 10.6 and PostgreSQL 18.
 
-1. Copy `.devcontainer/.env.example` to `.devcontainer/.env` and fill it in:
-   the git identity, a fine-grained GitHub token for this repository, and with
-   rootless Podman `DEV_USERNS`. Never commit `.env`.
-2. Open the folder in the devcontainer. `postCreate.sh` installs the
-   dependencies (veins through ask's `pin-depends`) and the dev tools
-   (ocamlformat 0.30.0, ocaml-lsp-server), and makes `make` use
-   `.devcontainer/Makefile`, which sets the database URLs below.
+1. Copy `.devcontainer/.env.example` to `.devcontainer/.env` and fill it in: git identity, a fine-grained GitHub token for this repository, and `DEV_USERNS` for rootless Podman. Never commit `.env`.
+2. Open the folder in the devcontainer. `postCreate.sh` installs the dependencies and dev tools, and aliases `make` to `.devcontainer/Makefile`, which sets the database URLs.
 
-The databases' init scripts (`.devcontainer/init-mariadb/01.sql`,
-`.devcontainer/init-postgres/01.sql`) create the test database `ask_test` and
-one database user per role: `ask_reader` (`SELECT`), `ask_writer` (row grants
-only) and `ask_migrator` (all rights). They run once, when the database volume
-is created: remove the volume after changing them.
+The init scripts `.devcontainer/init-*/01.sql` create the test database `ask_test` and the users `ask_reader` (`SELECT`), `ask_writer` (row grants) and `ask_migrator` (all rights). They run once per database volume: remove the volume after changing them.
 
-### Make targets
+### Building and testing
 
-| Target | What it does |
-|---|---|
-| `make build` | Builds the libraries and tests; warnings are errors |
-| `make test` | Runs every test (`dune test`) |
-| `make test-unit` | Runs the tests that need no database: unit tests and compile-fail typing cases |
-| `make test-mariadb` | Runs ask's and the integrator's suites on MariaDB |
-| `make test-postgres` | Runs both suites on PostgreSQL |
-| `make format` | Formats every source file in place |
-| `make format-check` | Checks the formatting, as CI does |
-| `make doc` | Builds the odoc documentation |
-| `make lint-opam` | Lints the `.opam` files, as CI does |
-| `make deps` | Installs the dependencies (veins through `pin-depends`), with test and doc dependencies |
-| `make clean` | Removes the build artefacts |
-| `make help` | Lists the targets |
+`make help` lists the targets: `build`, `test`, `test-unit` (no database), `test-mariadb`, `test-postgres`, `format`, `doc`, `deps` and more. The `.opam` files are generated from `dune-project`. Outside the devcontainer, set the database URLs yourself:
 
-The `.opam` files are generated from `dune-project`: change dependencies
-there. Outside the devcontainer, `make` uses the root `Makefile`, so set the
-database URLs yourself.
+| Variable | Meaning |
+| --- | --- |
+| `MARIADB_URL`, `POSTGRES_URL` | The owner's URL of the test database. A suite skips when its URL is unset. |
+| `MARIADB_WRITER_URL`, `POSTGRES_WRITER_URL` | The user every test runs as; unset, the owner. |
+| `MARIADB_MIGRATOR_URL`, `POSTGRES_MIGRATOR_URL` | The user that runs the migrations; unset, the owner. |
+| `MARIADB_READER_URL`, `POSTGRES_READER_URL` | A read-only user (devcontainer and CI); the suites don't use it yet. |
+| `ASK_REQUIRE_DATABASES` | `1` (as in CI): a missing URL, writer URL or migrator URL fails the suite instead of skipping it. |
 
-### Environment variables
-
-| Variable | Used by | Meaning |
-|---|---|---|
-| `MARIADB_URL` | MariaDB suite | The owner's URL of the test database. The suite skips when it is unset. |
-| `POSTGRES_URL` | PostgreSQL suite | The same, for PostgreSQL. |
-| `MARIADB_WRITER_URL`, `POSTGRES_WRITER_URL` | both suites | The user every test runs as. Unset, the tests run as the owner, unless `ASK_REQUIRE_DATABASES` is set. |
-| `MARIADB_MIGRATOR_URL`, `POSTGRES_MIGRATOR_URL` | both suites | The user that runs the migrations. Unset, the owner runs them. |
-| `MARIADB_READER_URL`, `POSTGRES_READER_URL` | `.devcontainer/Makefile`, CI | A read-only user. The suites don't use it yet. |
-| `ASK_REQUIRE_DATABASES` | both suites | Set to `1` (CI does), a suite fails instead of skipping when its URL, or its writer's or migrator's URL, is unset. |
-
-**The test setup drops every table of the database the URLs name**, then
-migrates it anew. Point them at a database used only for the tests, such as
-`ask_test`.
+**The test setup drops every table of the database the URLs name.** Point them at a database used only for tests, such as `ask_test`.
 
 ### Keeping this README in sync
 
-Every `ocaml` code block of this README is a region of
-`test/unit/readme_example.ml` between `(* README begin *)` and
-`(* README end *)`, in the same order. `make test-unit` (and `dune test`)
-fails when the two differ. Change the example, run `make format` and
-`make test-unit`, then `dune promote` to copy the regions here.
+Every `ocaml` block of this README is a region of [`test/unit/readme_example.ml`](test/unit/readme_example.ml) between `(* README begin *)` and `(* README end *)`, in order. `make test-unit` fails when they differ: change the example, run `make format test-unit`, then `dune promote`.
 
 ## License
 

@@ -13,9 +13,8 @@ let in_list kind n = String.concat ", " (List.init n (fun _ -> value kind))
 (* Handlers *)
 
 (* The links and their questionnaires are one LEFT JOIN operand, so a handler
-   without links still gives a row. The links are sorted by label in OCaml
-   (Handler.create), not here, because the dialects collate text
-   differently. *)
+   without links still gives a row. Handler.create sorts the links: the
+   dialects collate text differently. *)
 let handler_find_where kind ~where =
   Printf.sprintf
     "SELECT %s, %s, sm.member_label, sm.created, sm.updated, im.questionnaire_label, %s, \
@@ -82,12 +81,10 @@ let handler_insert_values kind =
     (value kind)
 ;;
 
-(* Both forms leave the row locked by the transaction, inserted or not:
-   MariaDB's ON DUPLICATE KEY UPDATE locks the existing row, and so does
-   PostgreSQL's ON CONFLICT DO UPDATE, where DO NOTHING would lock nothing
-   and let a delete in between make the handler vanish before its lock. The
-   update sets [updated] to itself, a column outside every key, so the row's
-   keys and its time stay as they were. *)
+(* Both forms leave the row locked, inserted or not. On PostgreSQL DO NOTHING
+   would lock nothing, so a delete could remove the handler before its lock.
+   The update sets [updated], outside every key, to itself: the row stays as
+   it was. *)
 let handler_ensure (kind : Veins.Dialect.kind) =
   match kind with
   | Mariadb -> handler_insert_values kind ^ " ON DUPLICATE KEY UPDATE id = id"
@@ -167,8 +164,8 @@ let link_insert (_ : Veins.Dialect.kind) =
     (String.concat ", " links_columns)
 ;;
 
-(* Keyed on the handler's foreign key and the label, which identify one link:
-   QLU's port compared the link's own id with the handler's (#26 #46 #62). *)
+(* Keyed on handler and label, which identify one link (QLU's port compared
+   the link's id with the handler's: #26 #46 #62). *)
 let link_relabel kind =
   Printf.sprintf
     "UPDATE ask_integration_questionnaire_mappings SET questionnaire_label = ?, updated \

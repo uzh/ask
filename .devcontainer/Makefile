@@ -1,10 +1,8 @@
-# Devcontainer Makefile: delegates to the workspace root Makefile with the database URLs
-# pre-set to match the docker-compose service hostnames.
+# Runs the root Makefile with the database URLs of the docker-compose services.
 #
 #   make -f .devcontainer/Makefile test      (postCreate.sh aliases `make` to this)
 #
-# Every URL points at the dedicated `ask_test` database (created by init-*/01.sql): the test
-# setup drops every table of the database it is given.
+# Every URL names `ask_test` (from init-*/01.sql): the test setup drops all its tables.
 
 ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))..
 
@@ -12,9 +10,8 @@ ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))..
 MARIADB_URL  ?= mariadb://admin:password@database-mariadb/ask_test
 POSTGRES_URL ?= postgresql://root:root@database-postgres/ask_test
 
-# One database user per role (created by init-*/01.sql). The writer has row grants only, like
-# QLU's production user, so a statement QLU could not run fails here too. Unset, every role
-# connects as the owner above.
+# One user per role (from init-*/01.sql). The writer has row grants only, like QLU's production
+# user, so statements QLU could not run fail here too. Unset roles connect as the owner.
 MARIADB_READER_URL   ?= mariadb://ask_reader:reader@database-mariadb/ask_test
 MARIADB_WRITER_URL   ?= mariadb://ask_writer:writer@database-mariadb/ask_test
 MARIADB_MIGRATOR_URL ?= mariadb://ask_migrator:migrator@database-mariadb/ask_test
@@ -26,8 +23,8 @@ export MARIADB_URL POSTGRES_URL
 export MARIADB_READER_URL MARIADB_WRITER_URL MARIADB_MIGRATOR_URL
 export POSTGRES_READER_URL POSTGRES_WRITER_URL POSTGRES_MIGRATOR_URL
 
-# Forward the goals to the root Makefile (no goal: test, against both database containers).
-# They are phony here, so a goal named like a path runs too.
+# Forward the goals to the root Makefile (default: test). Phony, so a goal named like a path
+# still runs.
 GOALS := $(or $(MAKECMDGOALS),test)
 .PHONY: $(GOALS)
 $(GOALS):

@@ -7,7 +7,7 @@ let options_joined = 1024
 let answer_text = 5000
 let filename = 255
 
-(* QLU's year regex, ^(1|2)\d{3}$, accepts 1000..2999; ask keeps that range. *)
+(* QLU's year regex ^(1|2)\d{3}$ accepts 1000..2999. *)
 let year_min = 1000
 let year_max = 2999
 let max_file_size_mb = 1024

@@ -94,9 +94,9 @@ end
 
 module String_set = Set.Make (String)
 
-(* Raised inside a transaction to roll it back with a domain error, and always
-   caught by [Make.transaction]. ask's own equivalent is private to ask and
-   carries ask's errors. *)
+(* Rolls a transaction back with a domain error; always caught by
+   [Make.transaction]. ask's equivalent is private and carries ask's
+   errors. *)
 exception Abort of Error.t
 
 (* Both label columns are VARCHAR(255), which counts code points. U+0000 counts
@@ -126,8 +126,7 @@ let check_label ~allow_empty label =
 let check_member_label = check_label ~allow_empty:true
 let check_questionnaire_label = check_label ~allow_empty:false
 
-(* The pairs with their labels checked and trimmed. Labels are unique per
-   handler, so a label listed twice is taken by the first. *)
+(* Checks and trims the labels; a label listed twice is [Label_taken]. *)
 let check_labelled pairs =
   let rec check seen checked = function
     | [] -> Ok (List.rev checked)
@@ -177,8 +176,8 @@ let first_duplicate equal items =
   find [] items
 ;;
 
-(* The member key is reported first: a caller that retries with the same id
-   and member sees the handler it created before. *)
+(* The member key first, so a retry with the same id and member sees the
+   handler it created. *)
 let handler_taken id ~member ~member_label probed =
   let same_key (_, found_member, found_label) =
     Id.Member.equal found_member member && String.equal found_label member_label
@@ -191,8 +190,8 @@ let handler_taken id ~member ~member_label probed =
   | None, None -> None
 ;;
 
-(* The positions of the first occurrence of each key, for ordering results as
-   the caller listed the keys. *)
+(* Each key's first position, to order results as the caller listed the
+   keys. *)
 let positions
       (type key map)
       ~(add : key -> int -> map -> map)
@@ -235,11 +234,10 @@ module Make (Ask_service : Ask.S) = struct
   module Db = Ask_service.Db
   module Repo = Repo.Make (Db)
 
-  (* veins' with_transaction commits when its function returns, also with an
-     [Error], and rolls back only when it raises. Raising [Abort] rolls an
-     [Error] back in every transaction the integrator starts. In a host's
-     transaction it only unwinds the integrator's part, which is why every
-     operation decides its errors before its first write. *)
+  (* veins' with_transaction commits on any return, [Error] included, and
+     rolls back only on an exception, hence [Abort]. In a host's transaction
+     that only unwinds the integrator's part, which is why every operation
+     decides its errors before its first write. *)
   let transaction ctx f =
     Lwt.catch
       (fun () ->
@@ -256,19 +254,17 @@ module Make (Ask_service : Ask.S) = struct
         | exn -> Lwt.reraise exn)
   ;;
 
-  (* The handler as it is now. Every operation takes its row locks before
-     its first plain read, so this read, under the handler's lock, sees what
-     the previous holders of the lock committed (see [Sql]). The lock keeps
-     the row; [None] means a host transaction read before the integrator
-     locked, and its snapshot predates the handler. *)
+  (* The handler as it is now: locks come before the first plain read, so
+     this read sees what previous lock holders committed (see [Sql]). The
+     lock keeps the row; [None] means a host transaction read before the
+     integrator locked, and its snapshot predates the handler. *)
   let reread tx ~internal ~id =
     let+ handler = Repo.find_internal tx internal in
     Option.to_result handler ~none:(Error.Handler_not_found id)
   ;;
 
-  (* Locks the handler, which serialises every writer of its links, then
-     takes the operation's other locks ([lock_more]), and only then reads
-     the handler. *)
+  (* Locks the handler (serialising the writers of its links), then the
+     operation's other locks ([lock_more]), and only then reads it. *)
   let with_locks tx id ~lock_more f =
     let* internal = Repo.lock tx id in
     match internal with
@@ -296,8 +292,7 @@ module Make (Ask_service : Ask.S) = struct
     instantiate [] templates
   ;;
 
-  (* The links of [labelled] by internal ids, which [locked] maps the
-     questionnaires to. *)
+  (* [labelled] as links by internal ids, looked up in [locked]. *)
   let links_of ~handler ~locked labelled =
     List.filter_map
       (fun (label, questionnaire) ->
@@ -310,9 +305,9 @@ module Make (Ask_service : Ask.S) = struct
       labelled
   ;;
 
-  (* Under the handler's lock: instantiates and links the labels that are
-     still missing. A concurrent call that created them first held the lock
-     until it committed, so this one finds them and writes nothing. *)
+  (* Under the handler's lock, instantiates and links the labels still
+     missing. A concurrent call that created them held the lock until its
+     commit, so this one finds them. *)
   let complete tx ~internal ~id templates =
     let* handler = reread tx ~internal ~id in
     let*? handler = handler in
@@ -322,8 +317,8 @@ module Make (Ask_service : Ask.S) = struct
     | None, missing ->
       let* instantiated = instantiate_all tx missing in
       let*? labelled = instantiated in
-      (* [instantiate] returns the public ids only. The rows are this
-         transaction's own, so their locks wait for no one. *)
+      (* For the internal ids, which [instantiate] doesn't return. The rows
+         are this transaction's own, so the locks wait for no one. *)
       let* locked = Repo.lock_questionnaires tx (List.map snd labelled) in
       let* () = Repo.insert_links tx (links_of ~handler:internal ~locked labelled) in
       let* () = Repo.touch tx internal in
@@ -333,9 +328,9 @@ module Make (Ask_service : Ask.S) = struct
   let find_or_create ctx ~member ~member_label ~templates =
     let*? member_label = check_member_label member_label in
     let*? templates = check_labelled templates in
-    (* In a transaction the fast path would be the transaction's first plain
-       read, before the handler's lock, and on MariaDB the slow path would
-       then read that stale snapshot. *)
+    (* In a transaction the fast path would be the first plain read, before
+       the lock, and on MariaDB the slow path would then read its stale
+       snapshot. *)
     let* found =
       if in_transaction ctx
       then Lwt.return_none
@@ -347,8 +342,8 @@ module Make (Ask_service : Ask.S) = struct
         (Option.fold (mismatch handler templates) ~none:(Ok handler) ~some:Result.error)
     | Some _ | None ->
       transaction ctx (fun tx ->
-        (* The share lock keeps the templates until they are instantiated, so
-           Template_not_found is decided here, before the first write. *)
+        (* The share lock keeps the templates until instantiation, so
+           Template_not_found is decided here, before any write. *)
         let* existing = Repo.lock_templates tx (List.map snd templates) in
         match
           List.find_opt
@@ -359,11 +354,10 @@ module Make (Ask_service : Ask.S) = struct
         | Some (_, template) ->
           Lwt.return_error (Error.Ask (Ask.Error.Template_not_found template))
         | None ->
-          (* Neither form raises when the handler exists, so concurrent calls
-             don't abort, and both leave the handler locked: concurrent calls
-             serialise here, and no delete can come between this and the
-             lock that returns its ids. When the handler existed, nothing
-             was changed. *)
+          (* Doesn't raise when the handler exists, so concurrent calls don't
+             abort, and leaves it locked: they serialise here, and no delete
+             comes between this and [lock_by_member]. An existing handler is
+             left unchanged. *)
           let* () = Repo.ensure tx (Id.Handler.create ()) ~member ~member_label in
           let* internal, id = Repo.lock_by_member tx member ~member_label in
           complete tx ~internal ~id templates)
@@ -406,9 +400,9 @@ module Make (Ask_service : Ask.S) = struct
                 let* inserted = Repo.insert tx id ~member ~member_label in
                 (match inserted with
                  | None ->
-                   (* PostgreSQL only: a concurrent call took the id or the
-                      member key after the probe, and nothing was written. That
-                      call has committed, so probing again finds it. *)
+                   (* PostgreSQL only: a concurrent call took the id or member
+                      key after the probe; nothing was written. That call has
+                      committed, so probing again finds it. *)
                    let+ probed = Repo.probe tx id ~member ~member_label in
                    Error
                      (Option.value
@@ -570,8 +564,8 @@ module Make (Ask_service : Ask.S) = struct
         match find_link label handler with
         | None -> Lwt.return_error (Error.Label_not_found label)
         | Some link ->
-          (* Deleting the questionnaire removes the link by cascade, and
-             releases its files after the commit. *)
+          (* Deleting the questionnaire removes the link by cascade; its files
+             go after the commit. *)
           let* () =
             if delete_questionnaire
             then Ask_service.Questionnaires.delete tx [ link.questionnaire ]

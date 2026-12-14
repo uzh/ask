@@ -1,14 +1,13 @@
 #!/bin/sh
-# Compiles a fixture against the libraries, then every case given as an
-# argument:
+# Compiles a fixture against the libraries, then each case:
 #
 #   check.sh <fixture.ml> <objs dir>... -- <case.ml>...
 #
-# Each case must fail to compile, with an error that contains the substring its
+# Each case must fail to compile with an error containing the substring its
 # first line names: "(* expect: <substring> *)". A case that compiles, or fails
-# for another reason, fails the check, so a case can't pass by accident.
+# for another reason, fails the check.
 set -eu
-# CI forces colours, and their escape codes would break the grep below.
+# CI forces colours, whose escape codes would break the grep below.
 export OCAML_COLOR=never
 fixture=$1
 shift

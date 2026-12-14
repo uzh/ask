@@ -76,8 +76,7 @@ let message = function
   | Unknown_question
   | Mime_not_allowed _
   | Broken_definition -> "Invalid value provided"
-  (* QLU's typo is kept on purpose: the texts stay byte-identical for its forms
-     and tests. *)
+  (* QLU's typo, kept so the texts stay byte-identical. *)
   | Not_an_option -> "Please select on of the options"
   | Not_yes_no -> "Please answer with 'Yes' or 'No'"
   | Invalid_year -> "Please enter a year in the format 1999"

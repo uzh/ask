@@ -110,8 +110,7 @@ module type S = sig
   end
 end
 
-(* The problems of one text field of a template, at most one: an invalid
-   encoding makes the length meaningless. *)
+(* At most one error: with an invalid encoding the length is meaningless. *)
 let check_field ~field ~max value : Error.definition list =
   match Utf8.length value with
   | None -> [ Error.Invalid_encoding field ]
@@ -137,9 +136,8 @@ let check_template ~label ~description =
   | errors -> Error (Error.Invalid_template errors)
 ;;
 
-(* Which of [id] and [label] the templates [probed] already use. The id is
-   reported first: a caller that retries with the same id and label sees the
-   template it created before. *)
+(* The id is reported first, so a retry with the same id and label sees
+   [Template_exists] for the template it created. *)
 let template_taken id ~label probed =
   if List.exists (fun (found, _) -> Id.Template.equal found id) probed
   then Some (Error.Template_exists id)
@@ -172,9 +170,9 @@ let has_file inputs =
     inputs
 ;;
 
-(* The inputs of the second plan, under the lock: each submitted file is the
-   one stored under the first plan, so it is checked against the reloaded
-   definition without being decoded again. *)
+(* Inputs for the plan under the lock: a submitted file becomes the one the
+   first plan stored, checked against the reloaded definition without being
+   decoded again. *)
 let with_uploaded uploads inputs =
   let uploaded =
     List.fold_left
@@ -221,9 +219,9 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
             (match inserted with
              | Some (_ : int) -> Lwt.return_ok id
              | None ->
-               (* A concurrent call took the id or the label after the probe,
-                  and nothing was written. That call has committed, so a
-                  locking probe finds it. *)
+               (* Nothing was written: a concurrent call took the id or label
+                  after the probe and has committed, so a locking probe sees
+                  it. *)
                let+ probed = Repo.probe_template_latest tx id ~label in
                Error
                  (Option.value
@@ -239,8 +237,8 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
       | Error _ as error -> Lwt.return error
       | Ok () ->
         Tx.run ctx (fun tx ->
-          (* The template's lock serialises the writers of its mappings, so
-             the probe still holds when the mapping is inserted. *)
+          (* The template's lock serialises its mapping writers, so the probe
+             stays valid until the insert. *)
           let* locked = Repo.lock_template tx template in
           match locked with
           | None -> Lwt.return_error (Error.Template_not_found template)
@@ -323,22 +321,20 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
 
     (* Reloads the questionnaire for [write], which holds its lock [locked].
 
-       The plain read comes first. On MariaDB a locking read of the answers
-       would take shared gap locks on their unique index, where concurrent
-       writers of other questionnaires insert, and deadlock them. The plain
-       read is current when the transaction's read view starts at it, after
-       the lock, which is the case in every transaction ask starts. A host's
-       transaction that read before may have a view from before the lock,
-       and then the answers may be stale. Every writer bumps the version
-       under the lock, so the same internal id and version as the lock's
-       mean the answers are the committed ones. Otherwise, on MariaDB only
-       and only in such a host transaction, the locking read reloads them,
-       and its gap locks are accepted on that rare path.
+       Plain read first: on MariaDB a locking read of the answers takes
+       shared gap locks on their unique index, where writers of other
+       questionnaires insert, and deadlocks them. The plain read is current
+       if the read view starts at it, after the lock, as in every transaction
+       ask starts. A host's transaction that read earlier may have an older
+       view; since every writer bumps the version under the lock, a load with
+       the lock's internal id and version is current. Otherwise the locking
+       read reloads them, accepting its gap locks (MariaDB only) on this rare
+       path.
 
-       Template and questions come from the same read view as the answers.
-       When the view is older, they may predate a concurrent [add_question]
-       or [set_required]. The write is then ordered before that change, which
-       reads no answers, so the outcome is still one of a serial order. *)
+       Template and questions share the answers' read view, so an older view
+       may predate a concurrent [add_question] or [set_required]. The write
+       is then ordered before that change, which reads no answers, so the
+       outcome is still that of a serial order. *)
     let reload tx id (locked : Rows.locked) =
       let* loaded = Repo.load tx id in
       match loaded with
@@ -348,13 +344,11 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
       | Some _ | None -> Repo.load_locked tx id
     ;;
 
-    (* Locks the questionnaire, reloads it, plans [inputs] against what is
-       stored now and writes the plan, in one transaction, which bumps the
-       questionnaire's version when it writes anything. Every error but
-       [Conflict] is decided before the first write. [Conflict] comes from
-       the activation of uploads, which only [answer] has, on a transaction
-       of its own. Returns the files the writes released, to be deleted once
-       the transaction committed. *)
+    (* Locks, reloads, plans and writes in one transaction, bumping the
+       version if anything is written. Every error but [Conflict] is decided
+       before the first write; [Conflict] comes from activating uploads,
+       which only [answer] has, in its own transaction. Returns the released
+       files, to delete after the commit. *)
     let write ctx ~required id inputs =
       Tx.run ctx (fun tx ->
         let* locked = Repo.lock_questionnaire tx id in
@@ -396,11 +390,8 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
         ~base64:file.base64
     ;;
 
-    (* Each upload gets a pending ledger row that commits before the file is
-       stored, so a crash at any later point leaves the file in the ledger
-       for the sweeper. Any failure until the answers are written deletes
-       the files again; the ones never stored are deleted too, which the
-       storage allows. *)
+    (* Any failure before the answers are written deletes the files again,
+       including ones never stored, which the storage allows. *)
     let store_and_write ctx ~required id inputs uploads =
       let ids = storage_ids uploads in
       let* written =
@@ -432,9 +423,8 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
           let+ () = Ledger.release_now ctx releases in
           Ok ()
       else
-        (* Files are validated in full before anything is stored, on a load
-           that takes no lock: the uploads must not run inside the
-           transaction. The plan under the lock checks them again. *)
+        (* Validate files in full on an unlocked load first: uploads must not
+           run inside the transaction. The plan under the lock checks again. *)
         let* loaded = Repo.load ctx id in
         match loaded with
         | None -> Lwt.return_error (Error.Questionnaire_not_found id)
@@ -467,7 +457,7 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
       | [] -> Lwt.return_unit
       | ids ->
         (* Locking first keeps a concurrent [answer] from adding a file
-           between the collection of the files and the delete. *)
+           between collecting the files and the delete. *)
         let* released =
           Db.with_transaction ctx (fun tx ->
             let* (_ : int) = Repo.lock_questionnaires tx ids in

@@ -1,8 +1,7 @@
 module T = Caqti.Template.Row_type
 open Veins.Caqti_encoders
 
-(* Row types of results never bind parameters, and those of parameters never
-   decode a result. *)
+(* Result row types never encode, parameter row types never decode. *)
 let read_only _ = Error "read-only row type"
 let write_only _ = Error "write-only row type"
 

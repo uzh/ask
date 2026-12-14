@@ -1,9 +1,9 @@
 (** A fake of the host's file store, for [Ask.Make].
 
-    Files live in a table in memory. Every [upload] and [delete] holds a
-    connection of the host's pool while it works, as sihl-storage does on
-    QLU's pool: with a pool of one connection, ask deadlocks if it ever calls
-    the storage while it holds a connection itself. *)
+    Files live in memory. [upload] and [delete] hold a connection of the
+    host's pool while they work, as sihl-storage does on QLU's pool: with a
+    one-connection pool, ask deadlocks if it calls the storage while holding
+    a connection itself. *)
 
 (** What the fake raises when a test told it to fail. *)
 exception Injected of string
@@ -16,9 +16,8 @@ type stored =
   ; base64 : string
   }
 
-(** Where the fake borrows its connections: the pool of [login] under
-    [label]. Give it the login of the role the tests run as, so that it
-    shares the pool their contexts use. *)
+(** Where the fake borrows connections: the pool of [login] under [label].
+    Use the tests' role's login, so it shares their pool. *)
 module type POOL = sig
   val label : Veins.Label.t
   val login : Veins.Login.t
@@ -35,18 +34,18 @@ module Make (_ : Veins.Pools_sig.Sig) (_ : POOL) : sig
 
   val find : Ask.Id.Storage.t -> stored option
 
-  (** Every id [upload] was called with since {!reset}, in call order, the
-      ones that failed included. *)
+  (** Every id [upload] got since {!reset}, in call order, failed ones
+      included. *)
   val uploads_attempted : unit -> Ask.Id.Storage.t list
 
   (** The upload after the next [after] (default 0) successful ones raises
-      {!Injected}, without storing anything. *)
+      {!Injected} and stores nothing. *)
   val fail_next_upload : ?after:int -> unit -> unit
 
-  (** The next [delete] raises {!Injected}, without deleting anything. *)
+  (** The next [delete] raises {!Injected} and deletes nothing. *)
   val fail_next_delete : unit -> unit
 
-  (** [on_upload f] runs [f id] after the next successful upload, once it
+  (** [on_upload f] runs [f id] after the next successful upload has
       released its connection: between the upload and ask's transaction. *)
   val on_upload : (Ask.Id.Storage.t -> unit Lwt.t) -> unit
 end

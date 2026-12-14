@@ -8,8 +8,8 @@ type t = private
   }
 [@@deriving eq, show]
 
-(** [create ~id ~label questions] is a template, with [questions] sorted by
-    order. It builds the read model; it stores nothing and checks nothing. *)
+(** [create ~id ~label questions] is a template with [questions] sorted by
+    order. It neither stores nor checks anything. *)
 val create
   :  id:Id.Template.t
   -> label:string

@@ -10,8 +10,7 @@ let handler_of_rows (first : Rows.handler_row) (rows : Rows.handler_row list) =
     (List.filter_map (fun ({ link; _ } : Rows.handler_row) -> link) rows)
 ;;
 
-(* A handler read orders its rows by handler, so each handler's rows are
-   consecutive. *)
+(* Handler reads order by handler, so each handler's rows are consecutive. *)
 let handlers_of_rows (rows : Rows.handler_row list) =
   let close group =
     match List.rev group with
@@ -32,8 +31,8 @@ let handlers_of_rows (rows : Rows.handler_row list) =
 let first_handler rows = List.nth_opt (handlers_of_rows rows) 0
 
 module Make (Db : Veins.Pools_sig.Sig) = struct
-  (* Runs [request size chunk] for every chunk of [ids], one after the other,
-     and concatenates the rows. [input] adds the other parameters. *)
+  (* Runs [request size] on each chunk of [ids] in turn and concatenates the
+     rows; [input] adds the other parameters. *)
   let per_chunk ctx to_string request ~input ids =
     let+ rows =
       Lwt_list.map_s

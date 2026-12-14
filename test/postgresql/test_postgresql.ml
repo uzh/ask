@@ -1,6 +1,5 @@
-(* ask's integration tests on PostgreSQL: POSTGRES_URL, and POSTGRES_WRITER_URL /
-   POSTGRES_MIGRATOR_URL for the roles' own users (see the README). Without
-   POSTGRES_URL the tests are skipped. *)
+(* ask's integration tests on PostgreSQL. Skipped without POSTGRES_URL; see
+   Env for the roles' URLs. *)
 
 let env = "POSTGRES"
 

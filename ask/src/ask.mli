@@ -1,8 +1,8 @@
 (** Questionnaires on veins: templates of typed questions, their answers and
     uploaded files, stored in MariaDB or PostgreSQL. *)
 
-(** The modules are aliases, not [module type of] copies, so their types are
-    the ones the rest of the library uses. *)
+(** Aliases, not [module type of] copies, so the types are the library's
+    own. *)
 
 module Id = Id
 module Error = Error

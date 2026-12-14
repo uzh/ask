@@ -1,7 +1,7 @@
-(** MIME types: syntax, the types ask recognises, and sniffing.
+(** MIME types: syntax, the supported types, and sniffing.
 
-    ask never trusts a type a client declares. The type of an uploaded file is
-    what {!sniff} finds in its bytes. *)
+    ask never trusts a declared type: an upload's type is what {!sniff} finds
+    in its bytes. *)
 
 (** [is_valid s] is whether [s] is a [type/subtype] pair of RFC 6838
     restricted names, without parameters. Case is not significant. *)

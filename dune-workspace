@@ -1,4 +1,4 @@
 (lang dune 3.18)
 
-; Makes this directory the dune root even when it is checked out inside
-; another dune project (for example mounted into QLU at /workspace/ask).
+; Keeps this the dune root inside another dune project (e.g. mounted into
+; QLU at /workspace/ask).

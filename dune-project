@@ -38,7 +38,7 @@
     (< 0.4.0)))
   (caqti
    (>= 3.1.0))
-  ; The sweeper counts the rows it claims on the raw connection.
+  ; The sweeper counts its claimed rows on the raw connection.
   (caqti-lwt
    (>= 3.1.0))
   (lwt
@@ -85,8 +85,7 @@
  (depends
   (ocaml
    (>= 5.2.0))
-  ; The integrator's SQL joins ask's tables, so both packages move in
-  ; lockstep.
+  ; Its SQL joins ask's tables: release both in lockstep.
   (ask
    (= :version))
   (veins
@@ -119,7 +118,7 @@
     (>= 3.1.0)))
   ; test/typing/check.sh compiles its cases with ocamlfind.
   (ocamlfind :with-test)
-  ; The tests use re and base64 directly (unit tests, test/common).
+  ; Used directly by the unit tests and test/common.
   (re
    (and
     :with-test

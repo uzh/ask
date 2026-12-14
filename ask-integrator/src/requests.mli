@@ -1,13 +1,11 @@
-(** Every request of the integrator, built once at module initialisation.
+(** Every request of the integrator, built once at module initialisation:
+    static requests rendered from [Sql] for the connection's dialect, with
+    the parameters and rows documented there, typed by [Rows].
 
-    Each is a static request rendered from [Sql] for the dialect of the
-    connection it runs on. Reads need {!Ask.Needs.read}; writes, and the
-    locks only writers take, need {!Ask.Needs.read} and
-    {!Ask.Needs.write}: the integrator's tables belong to the same host
-    rights as ask's. The IN-list lookups are functions of a size of
-    [Bucket.sizes] and raise [Invalid_argument] for any other.
-
-    The parameters and rows are those documented in [Sql], typed by [Rows]. *)
+    Reads need {!Ask.Needs.read}; writes, and locks only writers take, also
+    {!Ask.Needs.write}: the integrator's tables share ask's host rights.
+    IN-list lookups take a size of [Bucket.sizes] and raise
+    [Invalid_argument] for any other. *)
 
 type ('a, 'b, 'm, 'g) t = ('a, 'b, 'm, 'g) Veins.Request.t
   constraint 'm = [< `Zero | `One | `Many ]

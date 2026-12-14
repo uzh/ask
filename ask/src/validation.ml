@@ -21,9 +21,9 @@ type planned =
   ; change : change
   }
 
-(* A stored regex is compiled once per call and question: a call has at most one
-   input per question. A regex that doesn't compile is legacy data, reported as
-   [Broken_definition] instead of raising. *)
+(* Compiled once per call and question (a call has at most one input per
+   question). A regex that doesn't compile is legacy data: [Broken_definition],
+   not an exception. *)
 let regex_matches regex value : (unit, Error.answer) result =
   if String.equal regex ""
   then Ok ()
@@ -86,8 +86,7 @@ let check_value (kind : Question.kind) value : (unit, Error.answer) result =
   | File _ -> Error Error.Wrong_kind
 ;;
 
-(* The kind is checked first: text for a file question is the wrong kind whatever
-   the text is. *)
+(* Kind first: any text for a file question is the wrong kind. *)
 let check_text (kind : Question.kind) value : (unit, Error.answer) result =
   match kind, Utf8.length value with
   | File _, _ -> Error Error.Wrong_kind
@@ -97,7 +96,7 @@ let check_text (kind : Question.kind) value : (unit, Error.answer) result =
   | _, Some _ -> check_value kind value
 ;;
 
-(* The definition of a file question, or why no file can be accepted for it. *)
+(* A file question's limits, or why it accepts no file. *)
 let file_limits (kind : Question.kind) : (string list * int, Error.answer) result =
   match kind with
   | File { mime_types; max_file_size_mb } ->
@@ -109,8 +108,8 @@ let file_limits (kind : Question.kind) : (string list * int, Error.answer) resul
 
 let ( let* ) = Result.bind
 
-(* The longest base64 text that can decode to [max_bytes] bytes, with slack for
-   padding. Anything longer is rejected before it is decoded. *)
+(* The longest base64 that can decode to [max_bytes], plus padding slack;
+   anything longer is rejected undecoded. *)
 let max_base64_length max_bytes = (4 * ((max_bytes + 2) / 3)) + 4
 
 let check_file kind ~filename ~base64 : (file, Error.answer) result =
@@ -118,8 +117,8 @@ let check_file kind ~filename ~base64 : (file, Error.answer) result =
   if String.length base64 > max_base64_length max_bytes
   then Error (Error.File_too_large { max_bytes })
   else
-    (* The decoder sihl-storage uses, so whatever ask accepts the host's
-       storage can decode too. *)
+    (* sihl-storage's decoder, so the host's storage decodes whatever ask
+       accepts. *)
     let* bytes =
       Base64.decode base64 |> Result.map_error (fun _ -> Error.Invalid_base64)
     in
@@ -139,8 +138,7 @@ let check_file kind ~filename ~base64 : (file, Error.answer) result =
       | detected -> Error (Error.Mime_not_allowed { detected; allowed = mime_types }))
 ;;
 
-(* An uploaded file was checked against the definition loaded before the
-   transaction; check it again against the one reloaded under the lock. *)
+(* Rechecks against the definition reloaded under the lock. *)
 let check_uploaded kind file : (file, Error.answer) result =
   let* mime_types, max_bytes = file_limits kind in
   if file.size > max_bytes

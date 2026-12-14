@@ -1,16 +1,16 @@
--- Runs once (via psql), when the database volume is created: remove the db-postgres volume after
--- changing it. `development` is created by the image (POSTGRES_DB). The tests use the dedicated
--- `ask_test`, because their setup drops every table of the database.
+-- Runs (via psql) only when the volume is created: remove the db-postgres volume after changing
+-- it. The image creates `development` (POSTGRES_DB). The tests use `ask_test`: their setup drops
+-- every table.
 CREATE DATABASE ask_test;
 
--- One user per role. The tests also run with the single all-rights user `root`; these make the
--- "which user ran it" checks meaningful and catch statements a role is not granted.
+-- One user per role, besides the all-rights `root`: they make the "which user ran it" checks
+-- meaningful and catch statements a role is not granted.
 CREATE ROLE ask_reader LOGIN PASSWORD 'reader';
 CREATE ROLE ask_writer LOGIN PASSWORD 'writer';
 CREATE ROLE ask_migrator LOGIN PASSWORD 'migrator';
 
--- Grants are per database. Default privileges cover the tables created later by the owner and,
--- through FOR ROLE, by the migrator, which is the role that runs the migrations.
+-- Grants are per database. Default privileges cover tables created later by the owner and
+-- (FOR ROLE) by the migrator, which runs the migrations.
 \connect development
 GRANT USAGE ON SCHEMA public TO ask_reader, ask_writer;
 GRANT USAGE, CREATE ON SCHEMA public TO ask_migrator;

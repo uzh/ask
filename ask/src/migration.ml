@@ -1,10 +1,10 @@
-(* The DDL of every step, one statement per dialect. The tables, columns,
-   constraint names and step boundaries are the same on both dialects, so the
-   derived step ids are too. The lengths match [Limits]. *)
+(* One statement per step and dialect. Tables, columns, constraint names and
+   step boundaries match across dialects, so the step ids do too. Lengths
+   match [Limits]. *)
 module Ddl = struct
-  (* The table options of every MariaDB table. Labels and machine keys
-     override the collation with utf8mb4_nopad_bin, so their uniqueness is
-     exact (case, accents and trailing spaces count), as on PostgreSQL. *)
+  (* Labels and machine keys override this collation with utf8mb4_nopad_bin,
+     so their uniqueness is exact (case, accents and trailing spaces count),
+     as on PostgreSQL. *)
   let mariadb_table_options =
     "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
   ;;
@@ -39,11 +39,10 @@ module Ddl = struct
 )|sql}
   ;;
 
-  (* [question_type], [validation_regex] and [required] (in the mappings) are
-     nullable with defaults, as in QLU, so that rows copied from QLU keep their
-     NULLs and the reader decides with COALESCE. An unknown type is refused
-     by the CHECK. [allow_other] only means something for country questions;
-     the writer stores FALSE for every other kind. *)
+  (* [question_type], [validation_regex] and the mappings' [required] are
+     nullable with defaults, as in QLU, so rows copied from QLU keep their
+     NULLs; the reader COALESCEs. [allow_other] only matters for country
+     questions; other kinds store FALSE. *)
   let questions : Veins.Dialect.kind -> string = function
     | Mariadb ->
       {sql|CREATE TABLE ask_questions (
@@ -88,12 +87,10 @@ module Ddl = struct
 )|sql}
   ;;
 
-  (* [ask_tqm_template_question] allows a question once per template.
-     [ask_tqm_id_template] exists only as the target of the answers' composite
-     foreign key, which keeps an answer's mapping in its questionnaire's
-     template. PostgreSQL has no unsigned type, so a CHECK keeps
-     [question_order] non-negative there, as BIGINT UNSIGNED does on
-     MariaDB. *)
+  (* [ask_tqm_id_template] only exists as the target of the answers'
+     composite foreign key, which keeps an answer's mapping in its
+     questionnaire's template. PostgreSQL has no unsigned type, hence
+     [ask_tqm_order_nonnegative]. *)
   let mappings : Veins.Dialect.kind -> string = function
     | Mariadb ->
       {sql|CREATE TABLE ask_template_question_mappings (
@@ -135,20 +132,17 @@ module Ddl = struct
 )|sql}
   ;;
 
-  (* The secondary indexes are steps of their own, with the same SQL on both
-     dialects, because PostgreSQL has no inline [KEY] and a step should be one
-     statement. On MariaDB, each one replaces the index InnoDB created
-     implicitly for the foreign key on the same columns. *)
+  (* Secondary indexes are steps of their own: PostgreSQL has no inline
+     [KEY], and a step is one statement. On MariaDB each replaces InnoDB's
+     implicit index for the foreign key on the same columns. *)
   let mappings_question_idx (_ : Veins.Dialect.kind) =
     "CREATE INDEX ask_tqm_question ON ask_template_question_mappings (ask_question)"
   ;;
 
-  (* A template that still has questionnaires can't be deleted (RESTRICT),
-     so deleting a template never removes answers or strands their files.
-     [version] counts the commits that changed a questionnaire's answers:
-     every writer of its answers bumps it under the row's lock, so a writer
-     can tell whether a plain read of the answers is current (see
-     [Sql.load_locked]). *)
+  (* RESTRICT: deleting a template never removes answers or strands their
+     files. [version] counts the commits that changed the answers; every
+     writer bumps it under the row's lock, so a writer can tell whether a
+     plain read of the answers is current (see [Sql.load_locked]). *)
   let questionnaires : Veins.Dialect.kind -> string = function
     | Mariadb ->
       {sql|CREATE TABLE ask_questionnaires (
@@ -183,12 +177,11 @@ module Ddl = struct
     "CREATE INDEX ask_questionnaires_template ON ask_questionnaires (ask_template)"
   ;;
 
-  (* [ask_template] is denormalised only for the two composite foreign keys:
-     together they refuse an answer whose mapping belongs to another template
-     than its questionnaire's. [ask_answers_one_per_question] is the upsert
-     target, and [ask_answers_storage_handle] keeps a file to one answer.
-     Deleting a mapping that has answers is refused (RESTRICT), for the same
-     reason as deleting a template. *)
+  (* [ask_template] is denormalised only for the two composite foreign keys,
+     which together refuse an answer whose mapping is in another template
+     than its questionnaire. [ask_answers_one_per_question] is the upsert
+     target; [ask_answers_storage_handle] keeps a file to one answer. The
+     mapping key is RESTRICT for the same reason as the template's. *)
   let answers : Veins.Dialect.kind -> string = function
     | Mariadb ->
       {sql|CREATE TABLE ask_answers (
@@ -242,24 +235,23 @@ module Ddl = struct
      ask_template)"
   ;;
 
-  (* A row exists only for a file ask stored that no committed answer
-     references: [pending] while it is uploaded, [released] once its last
-     answer is gone and until the file is deleted. The sweeper finds both by
-     the index on (state, updated).
+  (* A row exists only for a stored file no committed answer references:
+     [pending] during the upload, [released] from the removal of its last
+     answer until the file is deleted. The sweeper finds both by
+     (state, updated).
 
      The primary key is (storage_id, state), not [id], for MariaDB's locks.
-     Every statement on a row finds it by that key, and a lookup by the full
-     primary key locks the record only, where one by a unique secondary
-     index also locks the gap before it. A file's [released] row also often
-     follows its deleted [pending] row before InnoDB has purged that one,
-     and an insert whose unique key equals a delete-marked record locks gaps
-     for its duplicate check. Concurrent writers of different questionnaires
-     deadlocked on such gap locks, which land anywhere among the random
-     storage ids. With [state] in the key the two rows of a file never have
-     the same key, and a file still has one row at a time: [pending] rows
-     are only removed or turned [released], and [released] rows are only
-     inserted for files that committed answers referenced, which have no
-     [pending] row. [id] stays as the order of insertion. *)
+     Every statement finds a row by that key, and a full primary-key lookup
+     locks only the record, where a unique secondary index also locks the gap
+     before it. Also, a file's [released] row often follows its deleted
+     [pending] row before InnoDB purged it, and an insert whose unique key
+     equals a delete-marked record takes gap locks for its duplicate check.
+     Such gap locks, anywhere among the random storage ids, deadlocked
+     writers of different questionnaires. With [state] in the key a file's
+     two rows never share a key, and a file still has one row at a time:
+     [pending] rows are only removed or turned [released], and [released]
+     rows are only inserted for files that committed answers referenced,
+     which have no [pending] row. [id] keeps the insertion order. *)
   let ledger : Veins.Dialect.kind -> string = function
     | Mariadb ->
       {sql|CREATE TABLE ask_storage_ledger (
@@ -298,8 +290,7 @@ module Ddl = struct
   ;;
 end
 
-(* Every step has SQL for both dialects, rendered from one function, so a
-   dialect can't be forgotten for a single step. *)
+(* One function renders both dialects, so neither can be forgotten. *)
 let step ~label ddl =
   Veins.Migration.Step.create
     ~label
@@ -311,9 +302,6 @@ let step ~label ddl =
 
 let namespace = "ask_202612111200"
 
-(* Plain CREATE statements without IF NOT EXISTS: a table that exists already
-   means the database is not what this migration expects, and the step should
-   fail loudly rather than skip it. Steps are only ever appended. *)
 let questionnaires =
   Veins.Migration.(
     create

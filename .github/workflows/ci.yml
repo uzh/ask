@@ -33,8 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The dependency key hashes the opam files, which carry the veins pin (pin-depends), so a new
-      # pin rebuilds the switch.
+      # The key hashes the opam files, whose pin-depends hold the veins pin: a new pin rebuilds
+      # the switch.
       - name: Compute cache keys
         id: keys
         run: |
@@ -190,14 +190,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
-    # The devcontainer runs PostgreSQL 18; CI also covers the newest major release. MariaDB stays
-    # on 10.6 in both legs.
+    # 18 as in the devcontainer, plus the newest major. MariaDB is 10.6 in both legs.
     strategy:
       fail-fast: false
       matrix:
         postgres: ["18", "19"]
 
-    # TZ is not UTC on purpose: the tests then show that sessions are pinned to UTC.
+    # Non-UTC TZ on purpose: the tests check that sessions are pinned to UTC.
     services:
       mariadb:
         image: mariadb:10.6
@@ -256,8 +255,8 @@ jobs:
           docker exec -i ${{ job.services.mariadb.id }} mariadb -uroot -ppassword < .devcontainer/init-mariadb/01.sql
           docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U root -d development < .devcontainer/init-postgres/01.sql
 
-      # The test setup drops every table of the database it is given: always the dedicated ask_test.
-      # ASK_REQUIRE_DATABASES turns a suite's skip (URL unset) into a failure.
+      # The test setup drops every table of its database, hence ask_test.
+      # ASK_REQUIRE_DATABASES makes a suite whose URL is unset fail instead of skip.
       - name: Run tests
         env:
           ASK_REQUIRE_DATABASES: "1"

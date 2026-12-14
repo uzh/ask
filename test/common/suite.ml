@@ -72,14 +72,13 @@ let pdf ?(filename = "cv.pdf") body : Ask.Answer_input.t =
   File { filename; base64 = Base64.encode_string (pdf_bytes body) }
 ;;
 
-(* 5000 code points of four bytes each: the longest text answer, at the
-   widest encoding. *)
+(* The longest text answer, in four-byte code points. *)
 let longest_text = String.concat "" (List.init Ask.Limits.answer_text (fun _ -> "😀"))
 
 (* {1 Raw statements}
 
-   What a test does behind ask's back runs as the owner, with requests built
-   per call ([Direct]): they are few, and their SQL depends on arguments. *)
+   Run as the owner, behind ask's back. [Direct] requests: they are few and
+   their SQL depends on arguments. *)
 
 let raw request_type sql =
   Veins.Dialect.request Caqti.Template.Request.Direct request_type sql
@@ -149,8 +148,8 @@ WHERE qn.uuid = %s AND q.uuid = %s|sql}
          (uuid_param kind))
 ;;
 
-(* An answer row written as a legacy import or a person could: any
-   questionnaire with any question, no metadata. *)
+(* An answer row as a legacy import could write it: any questionnaire with
+   any question, no metadata. *)
 let insert_answer_request =
   raw
     T.(t5 string (option string) (option string) string string -->. unit)
@@ -196,8 +195,8 @@ let int_query sql =
   Caqti.Templater.direct T.(unit -->! int) sql |> Veins.Request.create ~needs:Setup.admin
 ;;
 
-(* Every column of ask's and the integrator's tables: one list for both
-   dialects, so the schema can't drift between them. *)
+(* Every column of ask's and the integrator's tables, one list for both
+   dialects so they can't drift apart. *)
 let expected_columns =
   let table name columns =
     List.map (fun (column, nullable) -> name, column, nullable) columns
@@ -490,11 +489,8 @@ module Make (D : DIALECT) = struct
       columns
   ;;
 
-  (* Labels are unique exactly on both dialects: case, accents and trailing
-     spaces count, in the column (written as an import would) and through
-     the API, which trims. *)
-  (* Every test runs as the writer: a misspelt <ENV>_WRITER_URL would run them
-     as the owner, and a statement the writer isn't granted would pass. *)
+  (* A misspelt <ENV>_WRITER_URL would run every test as the owner and hide
+     a missing grant. *)
   let test_roles_connect_as_their_users () =
     let user ctx = Db.find ctx current_user_request () in
     let* owner = user (owner_ctx ()) in
@@ -509,6 +505,9 @@ module Make (D : DIALECT) = struct
     check_role "migrator" "MIGRATOR" (Db.label_ctx ~role:Setup.migrator Setup.label)
   ;;
 
+  (* Labels compare exactly on both dialects (case, accents, trailing
+     spaces), in the column as an import writes it and through the API,
+     which trims. *)
   let test_label_uniqueness_parity () =
     let insert label =
       Db.exec
@@ -588,8 +587,8 @@ module Make (D : DIALECT) = struct
       (database_failure "unknown type")
   ;;
 
-  (* The migrations use plain CREATE: a table that exists fails the step
-     instead of being skipped. *)
+  (* Plain CREATE: an existing table fails the step instead of being
+     skipped. *)
   let test_create_table_twice_fails () =
     match Ask.Migration.questionnaires.steps with
     | [] -> Alcotest.fail "no steps"
@@ -962,8 +961,8 @@ module Make (D : DIALECT) = struct
     | _ -> Alcotest.fail "one question"
   ;;
 
-  (* A blank text changes nothing (the user's decision): it neither clears an
-     answer nor counts as one. *)
+  (* A blank text neither clears an answer nor counts as one (the user's
+     decision). *)
   let test_blank_keeps_the_stored_answer () =
     let optional = text_question () in
     let required = text_question ~required:true () in
@@ -1035,8 +1034,8 @@ module Make (D : DIALECT) = struct
     check_rows "nothing written" "ask_answers" 0
   ;;
 
-  (* [answer] reloads the definitions and answers by id: an overlay a caller
-     made with [with_submitted] doesn't count. *)
+  (* [answer] reloads by id: a caller's [with_submitted] overlay doesn't
+     count. *)
   let test_forged_overlay_ignored () =
     let q = text_question ~required:true () in
     let* id = questionnaire [ q ] in
@@ -1068,9 +1067,8 @@ module Make (D : DIALECT) = struct
     check_answer "theirs kept" other foreign (Some (Text "theirs"))
   ;;
 
-  (* Every [Error] is decided before the first write: on a label context and
-     inside a host's transaction that commits, it leaves every table as it
-     was. *)
+  (* Every [Error] comes before the first write: no table changes, on a
+     label context or in a host's transaction that commits. *)
   let test_error_paths_leave_no_rows () =
     let q = text_question ~required:true () in
     let optional = text_question () in
@@ -1280,9 +1278,8 @@ module Make (D : DIALECT) = struct
     check_ledger "no pending rows" []
   ;;
 
-  (* The answers commit, but the call raises as if the reply to COMMIT was
-     lost. The file is referenced by a committed answer, so the compensation
-     must leave it alone. *)
+  (* The answers commit, but the call raises as if COMMIT's reply was lost:
+     the compensation must keep the committed answer's file. *)
   let test_lost_commit_reply_keeps_files () =
     let q = file_question () in
     let* id = questionnaire [ q ] in
@@ -1406,8 +1403,8 @@ module Make (D : DIALECT) = struct
     check_ledger "the fresh one stays pending" [ fresh, "pending" ]
   ;;
 
-  (* A sweeper that claims an upload still in flight wins: [answer] reports
-     [Conflict] and leaves the stored answer as it was. *)
+  (* A sweeper claiming an in-flight upload wins: [answer] reports
+     [Conflict] and keeps the stored answer. *)
   let test_sweeper_wins_conflict () =
     let q = file_question () in
     let* id = questionnaire [ q ] in
@@ -1466,8 +1463,8 @@ module Make (D : DIALECT) = struct
     Alcotest.(check bool) "the questionnaire is deleted" true (Option.is_none found)
   ;;
 
-  (* [answer_texts] composes with a host's transaction: a file it clears is
-     deleted once that transaction committed, and kept when it rolls back. *)
+  (* In a host's transaction, a file [answer_texts] clears is deleted after
+     the commit and kept on rollback. *)
   let test_answer_texts_clears_after_commit () =
     let q = file_question () in
     let* id = questionnaire [ q ] in
@@ -1502,11 +1499,10 @@ module Make (D : DIALECT) = struct
   (* {2 Concurrency}
 
      ask writes answers under the questionnaire's row lock and reads them
-     with a plain read. On MariaDB a locking read of the answers took shared
-     gap locks on their unique index, and concurrent writers of different
-     questionnaires deadlocked on each other's inserts there. These tests run
-     enough writers at once, each on a connection of its own, to make that
-     visible. *)
+     with a plain read. On MariaDB, a locking read of the answers took shared
+     gap locks on their unique index, and writers of different questionnaires
+     deadlocked on each other's inserts. These tests run enough writers at
+     once, each on its own connection, to show that. *)
 
   let writers = 40
 
@@ -1524,9 +1520,9 @@ module Make (D : DIALECT) = struct
     | exn -> Printexc.to_string exn
   ;;
 
-  (* Runs every call at once and fails with what went wrong when any of them
-     raised or returned an error. A deadlock raises veins' database failure
-     (MariaDB errno 1213, PostgreSQL SQLSTATE 40P01). *)
+  (* Runs every call at once; fails if any raised or returned an error. A
+     deadlock raises veins' database failure (MariaDB errno 1213, PostgreSQL
+     SQLSTATE 40P01). *)
   let all_at_once name calls =
     let+ outcomes =
       Lwt_list.map_p
@@ -1647,10 +1643,6 @@ module Make (D : DIALECT) = struct
     Lwt_list.iter_s (fun id -> check_version "two changes" id 2) ids
   ;;
 
-  (* The writers of one questionnaire wait for its lock in turn, so each
-     plans on what the one before committed. They complete in the order they
-     commit: the next one still has to read and write after it got the lock,
-     while the one before only returns. *)
   (* The second create probes before the first commits, so the label is only
      taken by the time it inserts. MariaDB raises a duplicate-key error there,
      PostgreSQL skips the row; both must report the label as taken. *)
@@ -1678,6 +1670,10 @@ module Make (D : DIALECT) = struct
     check_rows "one template" "ask_templates" 1
   ;;
 
+  (* Writers of one questionnaire take its lock in turn, each planning on
+     what the previous one committed. They complete in commit order: the
+     next still reads and writes after getting the lock, the previous only
+     returns. *)
   let test_concurrent_writers_of_one_questionnaire () =
     let first = text_question () in
     let second = text_question () in
@@ -1718,11 +1714,10 @@ module Make (D : DIALECT) = struct
 
   (* {2 Stale reads}
 
-     A host's transaction that read before it calls [answer_texts] has, on
-     MariaDB, a read view from before ask's lock. ask must plan against the
-     committed answers all the same. On PostgreSQL, under READ COMMITTED,
-     each statement sees what committed before it, so there is no stale view
-     to begin with. *)
+     On MariaDB, a host's transaction that read before calling
+     [answer_texts] has a read view from before ask's lock; ask must still
+     plan against the committed answers. Under PostgreSQL's READ COMMITTED,
+     each statement gets a fresh view, so nothing is stale. *)
 
   let in_host_transaction f = Db.transaction_ctx ~role:Setup.writer Setup.label f
 
@@ -1796,8 +1791,8 @@ module Make (D : DIALECT) = struct
   (* {2 Security} *)
 
   (* Answer texts and filenames may be personal data: when a write fails, a
-     host's error reporter sees their place in the parameters, not them. A
-     CHECK the owner adds for the test makes the upsert fail. *)
+     host's error reporter sees them redacted. A CHECK the owner adds makes
+     the upsert fail. *)
   let test_redacted_text_in_failure () =
     let text = text_question () in
     let file = file_question () in
@@ -1936,8 +1931,7 @@ module Make (D : DIALECT) = struct
         ] )
     ; "security", [ case "redacted text in a failure" test_redacted_text_in_failure ]
     ]
-    (* The integrator's tests come last, in the same run: one process at a
-       time works on the test database. *)
+    (* In the same run: one process at a time uses the test database. *)
     @ Integrator.tests
   ;;
 

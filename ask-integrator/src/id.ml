@@ -1,15 +1,14 @@
-(* Every id draws a fresh seed from the system's entropy. A generator kept for
-   the whole process would repeat its ids in every process a pre-forking host
-   forks after the first id was drawn; ids are created rarely enough that the
-   seeding costs nothing that matters. *)
+(* A fresh seed per id: a process-wide generator would repeat its ids in
+   every child a pre-forking host forks after the first id. Ids are rare
+   enough for the seeding cost not to matter. *)
 let generate () = Uuidm.v4_gen (Random.State.make_self_init ()) ()
 
-(* The length of the dashed form. Uuidm.of_string ignores trailing characters,
-   so the length is checked first. *)
+(* Uuidm.of_string ignores trailing characters, so check the dashed length
+   first. *)
 let dashed_length = 36
 
-(* Ask.Id doesn't export its functor, so the integrator applies its own,
-   generative so that each application is a distinct type. *)
+(* Ask.Id doesn't export its functor. Generative, so each id is a distinct
+   type. *)
 module Make () : Ask.Id.S = struct
   type t = Uuidm.t
 

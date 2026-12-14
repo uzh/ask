@@ -13,9 +13,8 @@ type question_probe =
   ; order_taken : bool
   }
 
-(* Mappings and answers have UUIDs of their own that ask never reads back. One
-   generator serves both; ask runs on Lwt in a single domain, so it is never
-   used concurrently. *)
+(* For the UUIDs of mappings and answers, never read back. ask runs on Lwt in
+   one domain, so the generator is never used concurrently. *)
 let generate = lazy (Uuidm.v4_gen (Random.State.make_self_init ()))
 let fresh_uuid () = Uuidm.to_string (Lazy.force generate ())
 
@@ -68,8 +67,7 @@ let loaded_of_rows (header : Rows.header) (rows : Rows.load list) =
   }
 ;;
 
-(* The load statement orders its rows by questionnaire, so each
-   questionnaire's rows are consecutive. *)
+(* Rows come ordered by questionnaire, so each one's rows are consecutive. *)
 let loaded_of_load_rows (rows : Rows.load list) =
   let close group =
     match List.rev group with
@@ -88,7 +86,7 @@ let loaded_of_load_rows (rows : Rows.load list) =
   split [] [] rows
 ;;
 
-(* The grace period in whole microseconds, the unit of the cutoff in SQL. *)
+(* Whole microseconds, the unit of the SQL cutoff. *)
 let microseconds span =
   if Ptime.Span.compare span Ptime.Span.zero <= 0
   then 0L
@@ -98,8 +96,7 @@ let microseconds span =
 ;;
 
 module Make (Db : Veins.Pools_sig.Sig) = struct
-  (* Runs [request size chunk] for every chunk of [ids], one after the other,
-     and concatenates the rows. *)
+  (* [request size] on each chunk of [ids] in turn; the rows concatenated. *)
   let per_chunk ctx to_string request ids =
     let+ rows =
       Lwt_list.map_s
@@ -115,10 +112,9 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
     Db.collect ctx Requests.template_probe_latest (id, label)
   ;;
 
-  (* PostgreSQL skips a conflicting row (ON CONFLICT DO NOTHING). MariaDB has
-     no such clause without also ignoring other errors (INSERT IGNORE), so its
-     duplicate-key error is caught: InnoDB undoes only the statement, and the
-     transaction goes on. *)
+  (* MariaDB has no ON CONFLICT DO NOTHING, and INSERT IGNORE would also
+     ignore other errors, so its duplicate-key error is caught: InnoDB undoes
+     only the statement and the transaction goes on. *)
   let insert_template ctx id ~label ~description =
     Lwt.catch
       (fun () -> Db.find_opt ctx Requests.template_insert (id, label, description))
@@ -238,10 +234,9 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
   let activate ctx ids = per_chunk ctx Id.Storage.to_string Requests.ledger_activate ids
   let delete_released ctx id = Db.exec ctx Requests.ledger_delete_released id
 
-  (* veins' statements don't report the affected rows, which is the count the
-     sweeper reports; MariaDB 10.6 has no [UPDATE … RETURNING] to count them
-     otherwise. Every matched row changes its state, so MariaDB's count of
-     changed rows is the count of claimed rows. *)
+  (* veins' statements don't report affected rows, and MariaDB 10.6 has no
+     [UPDATE … RETURNING] to count them. Every matched row changes state, so
+     MariaDB's changed-row count is the claimed count. *)
   let claim_stale ctx ~grace =
     let request = Requests.ledger_claim_stale in
     Db.query

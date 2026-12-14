@@ -1,8 +1,8 @@
-(** The rights ask's statements need.
+(** The rights ask's statements need: [read] for reads, [read] and [write]
+    for writes.
 
     The tags are plain [`Read] and [`Write], so a host role typed
-    [[ `Read | `Write ]] grants them without an adapter. Reads need [read];
-    every statement that writes needs [read] and [write]. *)
+    [[ `Read | `Write ]] grants them without an adapter. *)
 
 (** Named ["ask.read"]. *)
 val read : [> `Read ] Veins.Need.t

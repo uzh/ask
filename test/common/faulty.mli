@@ -5,13 +5,13 @@
 exception Injected
 
 module Make (_ : Veins.Pools_sig.Sig) : sig
-  (** The pools given, with [exec], [collect], [find], [find_opt], [populate] and
-      [query] counted for {!fail_at}. Contexts are the parameter's. *)
+  (** The given pools, with [exec], [collect], [find], [find_opt],
+      [populate] and [query] counted for {!fail_at}. Contexts are the
+      parameter's. *)
   include Veins.Pools_sig.Sig
 
-  (** [fail_at n]: the [n]-th statement from now (1 is the next one) raises
-      {!Injected} without reaching the database, and the ones after it run
-      again. *)
+  (** [fail_at n]: the [n]-th statement from now (1 is the next) raises
+      {!Injected} without reaching the database; later ones run normally. *)
   val fail_at : int -> unit
 
   (** Cancels a pending {!fail_at} and {!lose_commit_reply}. *)

@@ -3,8 +3,7 @@ module T = Caqti.Templater.T
 (* The integrator's tables refer to ask's, so their rows go first. *)
 let tables = Ask_integrator.Migration.tables @ Ask.Migration.tables
 
-(* The table names come from the source, never from input, so they can go
-   into the SQL as they are. *)
+(* Table names come from the source, not from input: safe to splice. *)
 let deletes =
   List.map
     (fun table ->

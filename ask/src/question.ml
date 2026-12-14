@@ -50,8 +50,7 @@ let is_file question =
 
 let with_required required question = { question with required }
 
-(* The problems of one text field, at most one: an invalid encoding makes the
-   length meaningless. *)
+(* At most one problem: with an invalid encoding the length means nothing. *)
 let check_text ~field ~max value : Error.definition list =
   match Utf8.length value with
   | None -> [ Error.Invalid_encoding field ]
@@ -64,8 +63,8 @@ let check_optional ~field ~max = function
   | Some value -> check_text ~field ~max value
 ;;
 
-(* The same compilation as Validation, so that a regex accepted here can be
-   validated against later. *)
+(* Compiled as Validation compiles it, so an accepted regex can be matched
+   later. *)
 let check_regex regex =
   match Regex.compile regex with
   | Ok (_ : Regex.t) -> []

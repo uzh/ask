@@ -10,7 +10,7 @@ let basename name =
 
 let is_dropped uchar =
   match Uchar.to_int uchar with
-  (* C0 and C1 control characters, including CR, LF and DEL. *)
+  (* C0 and C1 controls, CR, LF and DEL included. *)
   | c when c < 0x20 || (c >= 0x7f && c <= 0x9f) -> true
   (* Bidirectional formatting characters can make "fdp.exe" display as
      "exe.pdf". *)
@@ -36,12 +36,12 @@ let trim_blanks_and_dots s =
   if first > last then "" else String.sub s first (last - first + 1)
 ;;
 
-(* An extension longer than this is more likely part of the name than a type,
-   so truncation doesn't protect it. *)
+(* A longer extension is more likely part of the name, so truncation doesn't
+   protect it. *)
 let max_extension = 16
 
-(* [(stem, ".ext")], or [(name, "")] when the name has no extension. A leading dot
-   can't occur: the name is trimmed. *)
+(* [(stem, ".ext")], or [(name, "")]. The name is trimmed, so it has no leading
+   dot. *)
 let split_extension name =
   match String.rindex_opt name '.' with
   | Some i when i > 0 && i < String.length name - 1 ->

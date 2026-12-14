@@ -1,12 +1,10 @@
-(** Every request of ask, built once at module initialisation.
+(** ask's requests, built once at module initialisation.
 
-    Each is a static request rendered from [Sql] for the dialect of the
-    connection it runs on, with the rights it needs: reads need
-    {!Needs.read}; writes, and the locking reads only writers take, need
-    {!Needs.read} and {!Needs.write}. The IN-list lookups are functions of a
-    size of {!Bucket.sizes} and raise [Invalid_argument] for any other.
-
-    The parameters and rows are those documented in [Sql], typed by [Rows]. *)
+    Each is a static request rendered from [Sql] for its connection's dialect.
+    Reads need {!Needs.read}; writes, and the locking reads only writers take,
+    also need {!Needs.write}. IN-list lookups take a size of {!Bucket.sizes}
+    and raise [Invalid_argument] for any other. Parameters and rows are
+    documented in [Sql] and typed by [Rows]. *)
 
 type ('a, 'b, 'm, 'g) t = ('a, 'b, 'm, 'g) Veins.Request.t
   constraint 'm = [< `Zero | `One | `Many ]

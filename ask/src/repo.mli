@@ -1,28 +1,27 @@
 (** ask's statements on the host's pools.
 
-    Every function runs its statements on the context it is given, one after
-    the other, and decides nothing: probes return what they found, and the
-    service turns that into domain errors. Database failures raise veins'
-    errors. Functions that take a lock require a transaction context, since a
-    lock outside a transaction ends with its statement. Lookups by many ids
-    send one statement per {!Bucket.chunks} chunk. *)
+    Functions run their statements in sequence on the given context and decide
+    nothing: probes return what they found, and the service turns that into
+    domain errors. Database failures raise veins' errors. Functions that lock
+    need a transaction context, since outside one a lock ends with its
+    statement. Lookups by many ids send one statement per {!Bucket.chunks}
+    chunk. *)
 
-(** A questionnaire as stored, with the internal ids its answers are written
+(** A stored questionnaire, with the internal ids its answers are written
     with. *)
 type loaded =
   { questionnaire : Questionnaire.t
   ; id : int (** Internal id of the questionnaire row. *)
   ; template : int (** Internal id of its template. *)
   ; version : int
-    (** Counts the commits that changed its answers, as of the read (see
+    (** Commits that changed its answers, as of the read (see
         {!Make.bump_version}). *)
-  ; mappings : int Id.Question.Map.t
-    (** Internal id of each question's mapping into the template. *)
+  ; mappings : int Id.Question.Map.t (** Each question's internal mapping id. *)
   }
 
 (** What {!probe_question} found. *)
 type question_probe =
-  { question_exists : bool (** The question id is used, in any template. *)
+  { question_exists : bool (** The id is used, in any template. *)
   ; order_taken : bool (** The template has a question at that order. *)
   }
 
@@ -36,9 +35,8 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> label:string
     -> (Id.Template.t * string) list Lwt.t
 
-  (** {!probe_template} with a locking read, which sees the latest committed
-      rows on both dialects. For telling why {!insert_template} wrote
-      nothing. *)
+  (** {!probe_template} as a locking read, which sees the latest committed
+      rows on both dialects: tells why {!insert_template} wrote nothing. *)
   val probe_template_latest
     :  (_, [> `Read | `Write ]) Veins.Ctx.t
     -> Id.Template.t
@@ -66,15 +64,15 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> string
     -> Template.t option Lwt.t
 
-  (** Locks the template row ([FOR UPDATE]), which serialises the writers of
-      its question mappings, and returns its internal id. *)
+  (** Locks the template row ([FOR UPDATE]), serialising the writers of its
+      mappings; returns its internal id. *)
   val lock_template
     :  (Veins.Ctx.transaction, [> `Read | `Write ]) Veins.Ctx.t
     -> Id.Template.t
     -> int option Lwt.t
 
-  (** [probe_question ctx ~template id ~order]: whether [id] is used and
-      whether the template (internal id) has a question at [order]. *)
+  (** Whether [id] is used, and whether [template] (internal id) has a
+      question at [order]. *)
   val probe_question
     :  (_, [> `Read ]) Veins.Ctx.t
     -> template:int
@@ -96,8 +94,7 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> required:bool
     -> unit Lwt.t
 
-  (** The internal id of the question's mapping into the template, if it is
-      one of its questions. *)
+  (** The internal id of the question's mapping into the template, if any. *)
   val find_mapping
     :  (_, [> `Read ]) Veins.Ctx.t
     -> template:Id.Template.t
@@ -126,9 +123,8 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> template:Id.Template.t
     -> int option Lwt.t
 
-  (** One statement, a plain read: in a transaction it sees the
-      transaction's read view, which on MariaDB may predate a lock taken
-      since (see {!load_locked}). *)
+  (** A plain read: in a transaction it sees the read view, which on MariaDB
+      may predate a lock taken since (see {!load_locked}). *)
   val load : (_, [> `Read ]) Veins.Ctx.t -> Id.Questionnaire.t -> loaded option Lwt.t
 
   (** The questionnaires found, in the order of [ids], each once: one
@@ -138,29 +134,27 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> Id.Questionnaire.t list
     -> loaded list Lwt.t
 
-  (** {!load} for a transaction that holds the questionnaire's lock
-      ({!lock_questionnaire}): it reads the latest committed rows on both
-      dialects. On MariaDB it is a locking read whose gap locks can deadlock
-      concurrent writers of other questionnaires, so a writer uses it only
-      when {!load} returned another version than the lock (see
-      [Sql.load_locked]). *)
+  (** {!load} for a transaction holding the questionnaire's lock
+      ({!lock_questionnaire}): reads the latest committed rows on both
+      dialects. On MariaDB its gap locks can deadlock writers of other
+      questionnaires, so a writer uses it only when {!load} returned a version
+      other than the lock's (see [Sql.load_locked]). *)
   val load_locked
     :  (Veins.Ctx.transaction, [> `Read | `Write ]) Veins.Ctx.t
     -> Id.Questionnaire.t
     -> loaded option Lwt.t
 
-  (** Locks the questionnaire row ([FOR UPDATE]), which serialises every
-      writer of its answers, and returns its internal ids and its latest
-      committed version. *)
+  (** Locks the questionnaire row ([FOR UPDATE]), serialising every writer of
+      its answers; returns its internal ids and latest committed version. *)
   val lock_questionnaire
     :  (Veins.Ctx.transaction, [> `Read | `Write ]) Veins.Ctx.t
     -> Id.Questionnaire.t
     -> Rows.locked option Lwt.t
 
-  (** Increments the version of a questionnaire (internal id) and sets its
-      [updated]. A transaction that writes a questionnaire's answers, under
-      {!lock_questionnaire}, calls it once before it commits: a reader that
-      finds the version it locked knows its plain read is current. *)
+  (** Increments a questionnaire's version (internal id) and sets [updated].
+      A transaction writing its answers under {!lock_questionnaire} calls it
+      once before committing, so a reader that finds the version it locked
+      knows its plain read is current. *)
   val bump_version
     :  (Veins.Ctx.transaction, [> `Read | `Write ]) Veins.Ctx.t
     -> int
@@ -173,13 +167,12 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> Rows.file_owner option Lwt.t
 
   (** Writes the answer to one question, replacing the stored one (one
-      statement, an upsert on the questionnaire and mapping). An unchanged
-      value keeps [updated]. A replaced file is not released here: the
-      caller records it with {!insert_released}. *)
+      upsert). An unchanged value keeps [updated]. A replaced file is not
+      released here: the caller records it with {!insert_released}. *)
   val upsert_answer : (_, [> `Read | `Write ]) Veins.Ctx.t -> Rows.answer -> unit Lwt.t
 
-  (** Deletes the answer to one question (internal ids), found by the full
-      key of [ask_answers_one_per_question]. *)
+  (** Deletes the answer to one question (internal ids) by the full key of
+      [ask_answers_one_per_question]. *)
   val delete_answer
     :  (_, [> `Read | `Write ]) Veins.Ctx.t
     -> questionnaire:int

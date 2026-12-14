@@ -1,6 +1,6 @@
-; Tests without a database: they run anywhere `dune test` runs. They belong to
-; ask-integrator because some of them link both libraries (the handler model,
-; the order of both packages' migrations).
+; Tests without a database: they run anywhere `dune test` runs. In
+; ask-integrator because some link both libraries (the handler model, the
+; order of both packages' migrations).
 
 (tests
  (names
@@ -17,10 +17,10 @@
  (package ask-integrator)
  (libraries ask ask_integrator veins caqti lwt uuidm ptime re unix alcotest))
 
-; README.md's ocaml blocks are the regions of readme_example.ml, in order. The
-; rule renders the README with the example's regions in place of its blocks and
-; diffs the result against README.md: the tests fail when the two drift apart,
-; and `dune promote` copies the example's code into the README.
+; README.md's ocaml blocks are readme_example.ml's regions, in order. The rule
+; renders the README with the regions in place of its blocks and diffs it
+; against README.md: the tests fail when they drift apart, and `dune promote`
+; copies the example's code into the README.
 
 (executable
  (name readme_render)
@@ -37,14 +37,13 @@
  (action
   (diff ../../README.md README.md.rendered)))
 
-; Sql and Bucket are private modules of ask, which no test outside the library
-; can reach. test_sql checks their sources as they are, compiled here a second
-; time: both depend on veins and caqti only.
+; Sql and Bucket are private to ask, so test_sql compiles their sources here a
+; second time (they depend on veins and caqti only).
 
 (copy_files
  (files ../../ask/src/{sql,bucket}.{ml,mli}))
 
-; The integrator's Sql, under another name, so test_sql checks its texts too.
+; The integrator's Sql, renamed, so test_sql checks its texts too.
 
 (rule
  (copy ../../ask-integrator/src/sql.ml integrator_sql.ml))

@@ -1,12 +1,12 @@
 (** Caqti row types of the integrator's statements.
 
-    Ids cross the wire as dashed strings, read and written through the UUID
-    fragments of [Sql]. A malformed id fails the statement with Caqti's
-    decode error: it means a column was selected without its fragment.
+    Ids cross the wire as dashed strings, through [Sql]'s UUID fragments. A
+    malformed id fails the statement with Caqti's decode error: a column was
+    selected without its fragment.
 
-    {b Populate.} [Db.populate] may only insert rows without UUID columns:
-    veins' MariaDB [populate] binds every value as a plain string, which a
-    [BINARY(16)] column would store as its first 16 bytes. {!link} has none. *)
+    {b Populate.} [Db.populate] must not insert UUID columns: veins' MariaDB
+    [populate] binds plain strings, which [BINARY(16)] truncates to 16
+    bytes. {!link} has none. *)
 
 (** {1 Ids} *)
 
@@ -31,17 +31,15 @@ type handler_row =
 
 val handler_row : handler_row Caqti.Template.Row_type.t
 
-(** [(id, member, member label)]: a handler's key columns, as
-    [Sql.handler_probe] returns them and [Sql.handler_insert] and
-    [Sql.handler_ensure] bind them. *)
+(** [(id, member, member label)], as [Sql.handler_probe] returns and
+    [Sql.handler_insert] and [Sql.handler_ensure] bind them. *)
 val handler_key : (Id.Handler.t * Id.Member.t * string) Caqti.Template.Row_type.t
 
 (** [(internal id, id)] of a locked questionnaire. *)
 val locked_questionnaire : (int * Ask.Id.Questionnaire.t) Caqti.Template.Row_type.t
 
-(** A row of [Sql.text_answers]. Only results are decoded, so the text
-    needs no redaction: a failing statement logs its parameters, which hold
-    ids and labels only. *)
+(** A row of [Sql.text_answers]. The text needs no redaction: it is only a
+    result, and a failing statement logs its parameters (ids and labels). *)
 val text_answer : (Id.Member.t * Ask.Id.Question.t * string) Caqti.Template.Row_type.t
 
 (** {1 Writes} *)

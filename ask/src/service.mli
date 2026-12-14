@@ -6,33 +6,31 @@
 
     {b Errors.} Domain outcomes are [(_, Error.t) result]. Database failures
     pass through as veins' exceptions ([Veins.Error.Failed],
-    [Veins.Error.Exn]), and so does whatever [St] raises, after ask has undone
-    its uploads. Expected conflicts are found by probes under a lock before
-    any write, so they never abort a host's transaction. The one database
-    error ask catches is MariaDB's duplicate key in [Templates.create], which
-    only undoes that statement: a concurrent create that took the id or the
-    label after the probe is reported as [Template_exists] or
-    [Template_label_taken] on both dialects. Only races on ids the caller
-    chose ([?id] of [Questionnaires.instantiate], or two
-    [Templates.add_question] of the same new question) can still raise a
-    unique violation.
+    [Veins.Error.Exn]), as does whatever [St] raises, after ask has undone
+    its uploads. Expected conflicts are probed under a lock before any write,
+    so they never abort a host's transaction. The one database error ask
+    catches is MariaDB's duplicate key in [Templates.create], which only
+    undoes that statement: a concurrent create that took the id or label
+    after the probe gives [Template_exists] or [Template_label_taken] on both
+    dialects. Only races on caller-chosen ids ([?id] of
+    [Questionnaires.instantiate], or two [Templates.add_question] of the same
+    new question) can still raise a unique violation.
 
     {b Transactions.} An operation that writes more than once runs in one
-    transaction: its own, or the context's when the context is one. Every
-    [Error] is decided before the first write, so it leaves nothing behind,
-    also in a host's transaction. [Questionnaires.answer] and
-    [Maintenance.sweep] only run on a context that is not a transaction,
-    which the compiler checks: they must commit on their own.
+    transaction: the context's if it is one, else its own. Every [Error] is
+    decided before the first write, so it leaves nothing behind, even in a
+    host's transaction. [Questionnaires.answer] and [Maintenance.sweep] must
+    commit on their own, so their types refuse a transaction context.
 
-    {b Contexts and the storage.} ask never calls [St] while it holds a
-    database connection. A caller that holds one ([Db.connection_ctx])
-    around [Questionnaires.answer] or [Maintenance.sweep] would make a
-    storage that shares the pool check out a second connection, and wait
-    forever on a pool of one. Pass a label context ([Db.label_ctx]) to them.
-    [Questionnaires.answer_texts] and [Questionnaires.delete] delete the
-    files they remove right away on a context that is not a transaction, so
-    the same holds for them; in a transaction, the deletes run in the
-    background on a label context once it committed.
+    {b Contexts and the storage.} ask never calls [St] while holding a
+    database connection. If the caller holds one ([Db.connection_ctx])
+    around [Questionnaires.answer] or [Maintenance.sweep], a storage sharing
+    the pool needs a second connection and waits forever on a pool of one:
+    pass them a label context ([Db.label_ctx]). The same holds for
+    [Questionnaires.answer_texts] and [Questionnaires.delete] outside a
+    transaction, where they delete removed files right away; in a
+    transaction, the deletes run in the background on a label context after
+    the commit.
 
     {b Authorisation.} Ids are not capabilities ({!Id}): check ownership with
     [Questionnaires.find_file] and the integrator's lookups before acting on
@@ -80,8 +78,8 @@ module type S = sig
     val find_by_label : (_, [> `Read ]) Veins.Ctx.t -> string -> Template.t option Lwt.t
 
     (** [add_question ctx ~template ~order question] stores a new question and
-        maps it into [template] at [order], required if [question.required]
-        says so, in one transaction.
+        maps it into [template] at [order], required as [question.required]
+        says, in one transaction.
 
         Errors: [Invalid_question] ({!Ask.Question.check}, or an order below 0),
         [Template_not_found], [Question_exists] (the question id is used,
@@ -140,19 +138,19 @@ module type S = sig
         statement. *)
     val find_file : (_, [> `Read ]) Veins.Ctx.t -> Id.Storage.t -> file_owner option Lwt.t
 
-    (** [answer ctx ~required questionnaire inputs] validates [inputs] against
-        the questionnaire's definitions, loaded here by id, stores the new
-        files, then writes every answer in one transaction of its own. Text
-        and file answers may be mixed. Files that answers no longer reference
-        (replaced or cleared) are deleted after the commit.
+    (** [answer ctx ~required questionnaire inputs] validates [inputs] (text
+        and files, mixed) against the stored questionnaire, stores the new
+        files, then writes every answer in a transaction of its own. Files no
+        answer references any more (replaced or cleared) are deleted after the
+        commit.
 
         Validation follows {!Ask.Questionnaire.validate}; [required] says which
-        questions that [inputs] don't list must already be answered. A blank
-        text changes nothing; {!Ask.Answer_input.Clear} removes an answer.
+        questions not in [inputs] must already be answered. A blank text
+        changes nothing; {!Ask.Answer_input.Clear} removes an answer.
 
-        Pass a label context: see {b Contexts and the storage} above. When a
-        write fails, or a storage upload raises, the files stored so far are
-        deleted again and nothing is written.
+        Pass a label context (see {b Contexts and the storage}). If a write
+        fails or an upload raises, the files stored so far are deleted and
+        nothing is written.
 
         Errors: [Questionnaire_not_found], [Invalid_answers] (every problem
         at once), [Conflict] (a sweeper claimed an upload that took longer
@@ -164,18 +162,16 @@ module type S = sig
       -> (Id.Question.t * Answer_input.t) list
       -> (unit, Error.t) result Lwt.t
 
-    (** {!answer} for text answers only, so it composes with any context,
-        also the host's transaction. [Some text] answers with [text] (a blank
-        one changes nothing), [None] removes the answer. A file that is
-        removed is deleted after the transaction commits, and kept when it
-        rolls back.
+    (** {!answer} for text answers only, so it works on any context, including
+        a host's transaction. [Some text] answers with [text] (a blank one
+        changes nothing), [None] removes the answer. A removed file is deleted
+        after the commit, and kept on rollback.
 
-        In a host's transaction it may come after the host's reads: it
-        plans against the answers as committed when it locked the
-        questionnaire, not against the host's older snapshot. It takes no
-        gap locks on the answers then, unless another writer committed to
-        the same questionnaire since the host's first read (on MariaDB the
-        reload is a locking read then).
+        In a host's transaction it may follow the host's reads: it plans
+        against the answers committed when it locked the questionnaire, not
+        the host's older snapshot. It takes no gap locks on the answers unless
+        another writer committed to the questionnaire since the host's first
+        read (then, on MariaDB, the reload is a locking read).
 
         Errors: [Questionnaire_not_found], [Invalid_answers]. In a host's
         transaction, an [Error] has written nothing. *)
@@ -187,8 +183,8 @@ module type S = sig
       -> (unit, Error.t) result Lwt.t
 
     (** Deletes the questionnaires, their answers and their integrator links.
-        Their files are deleted after the transaction commits (also the
-        host's), and kept when it rolls back. Unknown ids are ignored. *)
+        Their files are deleted after the commit (also of a host's
+        transaction), and kept on rollback. Unknown ids are ignored. *)
     val delete
       :  (_, [> `Read | `Write ]) Veins.Ctx.t
       -> Id.Questionnaire.t list
@@ -211,10 +207,9 @@ module type S = sig
         (default 1000) of them, oldest first.
 
         Idempotent and safe on several instances at once. Recommended
-        hourly, but not needed for correctness: without it, such files stay
-        listed in [ask_storage_ledger]. [grace] must exceed the longest
-        upload. Pass a label context: see {b Contexts and the storage}
-        above. *)
+        hourly, not needed for correctness: unswept files just stay listed in
+        [ask_storage_ledger]. [grace] must exceed the longest upload. Pass a
+        label context (see {b Contexts and the storage}). *)
     val sweep
       :  (Veins.Ctx.no_transaction, [> `Read | `Write ]) Veins.Ctx.t
       -> ?grace:Ptime.Span.t
@@ -222,9 +217,9 @@ module type S = sig
       -> unit
       -> report Lwt.t
 
-    (** Waits for the file deletes that run in the background after a host's
-        transaction committed, also those that start while it waits: for a
-        graceful shutdown, and for tests. *)
+    (** Waits for the background file deletes after a host's transaction
+        committed, including those starting meanwhile: for graceful shutdown
+        and tests. *)
     val flush : unit -> unit Lwt.t
   end
 end

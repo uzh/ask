@@ -1,5 +1,5 @@
-(* ask's migration values, without a database. The DDL itself is applied on
-   both dialects by the integration suites. *)
+(* ask's migration values, without a database. The integration suites apply
+   the DDL on both dialects. *)
 
 let migration = Ask.Migration.questionnaires
 let steps = migration.steps
@@ -52,8 +52,8 @@ let step_labels () =
     (List.map (fun (step : Veins.Migration.Step.t) -> step.label) steps)
 ;;
 
-(* The ids are what the state table records. A change here means a deployed
-   database would run the steps again, so they are pinned literally. *)
+(* The state table records these ids: changing one makes deployed databases
+   run the step again, so they are pinned literally. *)
 let step_ids_pinned () =
   Alcotest.(check (list string))
     "step ids"
@@ -72,8 +72,7 @@ let step_ids_pinned () =
     (List.map Veins.Migration.Id.value (Veins.Migration.step_ids migration))
 ;;
 
-(* A step without SQL for a dialect would block [migrate] on every database
-   of that dialect. *)
+(* A step without SQL for a dialect blocks [migrate] on that dialect. *)
 let both_dialects_written () =
   List.iter
     (fun (step : Veins.Migration.Step.t) ->
@@ -87,8 +86,8 @@ let both_dialects_written () =
     steps
 ;;
 
-(* One statement per step, so a failure on MariaDB can't leave a step half
-   applied, and no IF NOT EXISTS, so an existing table fails the step. *)
+(* One statement per step, so a MariaDB failure can't half-apply a step, and
+   no IF NOT EXISTS, so an existing table fails the step. *)
 let one_plain_statement_per_step () =
   List.iter
     (fun (step : Veins.Migration.Step.t) ->
@@ -105,8 +104,7 @@ let one_plain_statement_per_step () =
     steps
 ;;
 
-(* The cleaner's list must name every table the migration creates, and only
-   those. *)
+(* The cleaner's list names exactly the tables the migration creates. *)
 let tables_created () =
   let created kind =
     List.filter_map
@@ -136,8 +134,8 @@ let tables_created () =
     Ask.Migration.tables
 ;;
 
-(* QLU registers its own migration under the namespace "attributes", which ask
-   0.2 used too. Registering ask's migrations next to it must not raise. *)
+(* QLU's own migration uses the namespace "attributes", as did ask 0.2.
+   Registering ask's next to it must not raise. *)
 let registers_next_to_attributes () =
   let open Veins.Migration in
   register

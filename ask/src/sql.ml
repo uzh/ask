@@ -19,9 +19,6 @@ let template_probe kind =
     (value kind)
 ;;
 
-(* After an insert found the id or label taken: a locking read returns the
-   latest committed rows, also on MariaDB, whose plain reads keep the
-   transaction's first snapshot and would miss the row that took it. *)
 let template_probe_latest (kind : Veins.Dialect.kind) =
   template_probe kind
   ^
@@ -41,9 +38,8 @@ let template_insert (kind : Veins.Dialect.kind) =
   | Postgresql -> insert ^ " ON CONFLICT DO NOTHING RETURNING id"
 ;;
 
-(* The question columns of the template and questionnaire reads. The mapping
-   and question are one LEFT JOIN operand, so a template without questions
-   still gives a row. NULLs in nullable columns read as QLU read them. *)
+(* Mapping and question are one LEFT JOIN operand, so a template without
+   questions still gives a row. The COALESCEs read NULLs as QLU did. *)
 let question_columns kind =
   Printf.sprintf
     "m.id, m.question_order, %s, q.label, q.help_text, q.text, COALESCE(m.required, \
@@ -150,10 +146,9 @@ let load n kind =
   load_where kind ~where:(Printf.sprintf "qn.uuid IN (%s)" (in_list kind n))
 ;;
 
-(* Only for the rare reload after a stale plain read (see the interface):
-   on MariaDB this locking read takes shared next-key locks on the answers'
-   unique index, gaps included, which [answer_upsert]'s inserts into other
-   questionnaires can wait on. *)
+(* Only for a reload after a stale plain read (see the interface): on MariaDB
+   its gap locks can block [answer_upsert]'s inserts into other
+   questionnaires. *)
 let load_locked (kind : Veins.Dialect.kind) =
   let load = load_where kind ~where:(Printf.sprintf "qn.uuid = %s" (value kind)) in
   match kind with
@@ -185,9 +180,9 @@ let file_find kind =
     (value kind)
 ;;
 
-(* The guard on [updated] keeps the timestamp of an answer that didn't change.
-   MariaDB applies the assignments left to right, so [updated] is assigned
-   first, while [ask_answers.text] still holds the stored value. *)
+(* The guard keeps [updated] for an unchanged answer. MariaDB assigns left to
+   right, so [updated] goes first, while [ask_answers.text] still holds the
+   stored value. *)
 let answer_upsert (kind : Veins.Dialect.kind) =
   let insert =
     Printf.sprintf
@@ -215,10 +210,9 @@ let answer_upsert (kind : Veins.Dialect.kind) =
        DISTINCT FROM EXCLUDED.storage_handle"
 ;;
 
-(* By the full unique key: with the questionnaire and mapping only, MariaDB
-   may scan a prefix of the key, or the mapping's index across every
-   questionnaire, and lock each row it passes, the gaps between them and the
-   row after them, which belongs to another questionnaire. *)
+(* With only questionnaire and mapping, MariaDB may scan a key prefix, or the
+   mapping's index across all questionnaires, locking every row it passes, the
+   gaps, and the next row, which belongs to another questionnaire. *)
 let answer_delete (_ : Veins.Dialect.kind) =
   "DELETE FROM ask_answers WHERE ask_questionnaire = ? AND ask_template = ? AND \
    ask_template_question_mapping = ?"

@@ -1,11 +1,11 @@
-(* The validation rules of Questionnaire.validate and Questionnaire.changes, which
-   share them with Questionnaires.answer. Every test builds a questionnaire in
-   memory, so no database is needed. *)
+(* The validation rules of Questionnaire.validate and Questionnaire.changes,
+   shared with Questionnaires.answer. Questionnaires are built in memory: no
+   database. *)
 
 open Ask
 
-(* The tests need base64 for file inputs, and ask's dependencies are not visible
-   here (implicit_transitive_deps false). Standard alphabet, with padding. *)
+(* base64 for file inputs: ask's dependencies are not visible here
+   (implicit_transitive_deps false). Standard alphabet, padded. *)
 let base64 data =
   let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" in
   let length = String.length data in
@@ -122,8 +122,7 @@ let kinds =
 let matching =
   let open Alcotest in
   [ test_case "answer_by_id" `Quick (fun () ->
-      (* The id is parsed from two separate strings, so only a comparison of the
-         contents can match them. *)
+      (* Ids parsed from separate strings: only comparing contents matches them. *)
       let raw = "6f1c5e5e-9d5b-4bb4-9a2a-1f0c7e2d3a4b" in
       let id = Id.Question.of_string_exn (String.concat "" [ raw ]) in
       let question =
@@ -224,7 +223,7 @@ let blanks =
                   unchanged
                   (single ~answer:stored (question kind) (text blank)))
             ])
-         (* U+00A0 and U+3000 are white space too, though String.trim keeps them. *)
+         (* U+00A0 and U+3000 are white space, though String.trim keeps them. *)
          [ ""; "  "; "\t\n"; "\xc2\xa0"; " \xe3\x80\x80 " ])
     kinds
 ;;
@@ -470,7 +469,7 @@ let files =
         (rejected question (File_too_large { max_bytes = megabyte }))
         (single question (file (pdf_bytes (megabyte + 1)))))
   ; test_case "oversize_rejected_before_decode" `Quick (fun () ->
-      (* Not base64 at all: decoding it would give Invalid_base64. *)
+      (* Not base64: decoding would give Invalid_base64. *)
       let question = file_question () in
       let base64 = String.make ((4 * ((megabyte + 2) / 3)) + 5) '!' in
       check_outcome

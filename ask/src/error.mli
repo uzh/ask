@@ -1,8 +1,8 @@
 (** Domain errors.
 
     ask raises no exception of its own: domain outcomes are [(_, t) result].
-    Database failures pass through as veins' errors, and whatever the host's
-    storage raises passes through after ask has compensated. *)
+    Database failures (veins' errors) and the host storage's exceptions pass
+    through, the latter after ask has compensated. *)
 
 (** What is wrong with a template or question definition. *)
 type definition =
@@ -18,17 +18,15 @@ type definition =
       ; reason : string
       }
   | No_options (** A select question without options. *)
-  | Option_contains_comma of string
-  (** Options are stored comma-joined, so an option can't contain a comma. *)
+  | Option_contains_comma of string (** Options are stored comma-joined. *)
   | Option_not_trimmed of string
-  (** An option starts or ends with white space. Stored options are read back
-      trimmed, so the stored option would differ from the one defined. *)
+  (** An option starts or ends with white space, which reading it back would
+      trim. *)
   | Duplicate_option of string
   (** An option, or a file question's MIME type, is listed twice. *)
   | No_mime_types (** A file question that accepts no MIME type. *)
   | Invalid_mime_type of string (** Not of the form [type/subtype]. *)
-  | Unsupported_mime_type of string
-  (** ask can't recognise this type from a file's bytes ({!Mime.supported}). *)
+  | Unsupported_mime_type of string (** Not in {!Mime.supported}: ask can't sniff it. *)
   | Invalid_max_file_size of int (** Outside [1 .. Limits.max_file_size_mb]. *)
   | Invalid_order of int (** A question order below 0. *)
 [@@deriving eq, show]
@@ -55,8 +53,8 @@ type answer =
       ; allowed : string list
       }
   | Broken_definition
-  (** The stored definition can't be validated against, e.g. a legacy
-      regex that doesn't compile or a select question without options. *)
+  (** The stored definition is unusable, e.g. a legacy regex that doesn't
+      compile or a select question without options. *)
 [@@deriving eq, show]
 
 type t =
@@ -86,10 +84,8 @@ type t =
   | Conflict (** A sweeper claimed an upload that was still in flight. Retry the call. *)
 [@@deriving eq, show]
 
-(** An English text for an answer error, for showing next to the question.
-
-    The texts are QLU's where QLU had one, so its forms read the same. They
-    contain no ids, SQL or answer data:
+(** An English text for an answer error, to show next to the question. QLU's
+    text where it had one; never ids, SQL or answer data:
 
     - [Required]: ["Required"];
     - [Invalid_value], [Invalid_encoding], [Unknown_country], [Wrong_kind],

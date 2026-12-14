@@ -19,9 +19,8 @@ let value : Validation.change -> Rows.value option = function
   | Remove -> None
 ;;
 
-(* Every change replaces or removes the stored answer, so a stored file is
-   released whatever the change is. A new file always has a fresh storage id,
-   so it never equals the one it replaces. *)
+(* Any change replaces or removes the stored answer, so a stored file is
+   always released; a new file has a fresh storage id, never the old one. *)
 let released (current : Answer.t option) =
   match current with
   | Some (File { storage_id; _ }) -> Some storage_id
@@ -42,8 +41,8 @@ let of_planned (loaded : Repo.loaded) (planned : Validation.planned list) =
         ({ question; current; change } : Validation.planned) ->
          match Id.Question.Map.find_opt question.id loaded.mappings with
          | None ->
-           (* The questions and their mappings come from the same rows, so
-              this can't happen; it is reported rather than raised. *)
+           (* Can't happen (questions and mappings come from the same rows);
+              reported, not raised. *)
            writes, uploads, releases, (question.id, Error.Unknown_question) :: unmapped
          | Some mapping ->
            let uploads =

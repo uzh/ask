@@ -10,15 +10,15 @@ build:
 test:
 	$(OPAM_EXEC) dune test
 
-## Run the tests that need no database: unit tests and compile-fail typing cases
+## Run the tests that need no database (unit and compile-fail typing tests)
 test-unit:
 	$(OPAM_EXEC) dune build @test/unit/runtest @test/typing/runtest
 
-## Run ask's and the integrator's suites on MariaDB (needs MARIADB_URL)
+## Run the MariaDB suites of ask and the integrator (needs MARIADB_URL)
 test-mariadb:
 	$(OPAM_EXEC) dune build @test/mariadb/runtest
 
-## Run ask's and the integrator's suites on PostgreSQL (needs POSTGRES_URL)
+## Run the PostgreSQL suites of ask and the integrator (needs POSTGRES_URL)
 test-postgres:
 	$(OPAM_EXEC) dune build @test/postgresql/runtest
 
@@ -26,7 +26,7 @@ test-postgres:
 format:
 	$(OPAM_EXEC) dune fmt
 
-## Check formatting without modifying files (mirrors CI)
+## Check formatting (mirrors CI)
 format-check:
 	$(OPAM_EXEC) dune build @fmt
 
@@ -39,8 +39,8 @@ doc:
 lint-opam:
 	$(OPAM_EXEC) opam lint *.opam
 
-# veins is not on opam-repository yet: opam pins it from the pin-depends in ask.opam.template.
-## Install the dependencies (including test and doc dependencies)
+# veins is not on opam-repository yet: ask.opam.template pins it (pin-depends).
+## Install the dependencies, with test and doc dependencies
 deps:
 	opam install . --deps-only --with-test --with-doc --yes
 

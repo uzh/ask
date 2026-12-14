@@ -1,8 +1,7 @@
 (** Every length and size bound of ask.
 
-    Lengths are in Unicode code points and match the [VARCHAR(n)] columns on
-    both dialects, so a value that passes these checks always fits its column.
-    The migrations quote the same numbers. *)
+    Lengths are in Unicode code points and equal the [VARCHAR(n)] of their
+    column on both dialects, so a value that passes always fits. *)
 
 (** Template label: 255. *)
 val template_label : int
@@ -37,6 +36,5 @@ val year_max : int
 (** The largest [max_file_size_mb] a file question may declare: 1024. *)
 val max_file_size_mb : int
 
-(** Bytes in one MB of [max_file_size_mb]: 1_000_000. File sizes are decimal,
-    as in QLU. *)
+(** Bytes per MB of [max_file_size_mb]: 1_000_000 (decimal, as in QLU). *)
 val bytes_per_mb : int

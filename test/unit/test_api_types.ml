@@ -1,6 +1,6 @@
 (* The public modules are aliases, so the types a host names through [Ask] are
-   the ones [Ask.Make] uses. Most of this file is checked by compiling it: the
-   operations are never run, since there is no database here. *)
+   the ones [Ask.Make] uses. Mostly checked by compiling: with no database, the
+   operations never run. *)
 
 module Db = Veins.Pools.Make (struct
     let database () =
@@ -36,7 +36,7 @@ let instantiate () : (Ask.Id.Questionnaire.t, Ask.Error.t) result Lwt.t =
     (Ask.Id.Template.create ())
 ;;
 
-(* The context of the pools the host passes in is the context [Make] takes. *)
+(* [Make] takes the context of the host's pools. *)
 let answer_texts () : (unit, Ask.Error.t) result Lwt.t =
   Service.Questionnaires.answer_texts
     (Db.label_ctx ~role:writer label)
@@ -45,7 +45,7 @@ let answer_texts () : (unit, Ask.Error.t) result Lwt.t =
     [ Ask.Id.Question.create (), Some "text" ]
 ;;
 
-(* Records of the service are the same type in every application of [Make]. *)
+(* The service's records are the same type in every application of [Make]. *)
 let same_file_owner (owner : Service.Questionnaires.file_owner)
   : Other_service.Questionnaires.file_owner
   =
@@ -83,7 +83,7 @@ let report () =
 ;;
 
 let compiled () =
-  (* Building the functions, without running them, needs no database. *)
+  (* Built, never run: no database needed. *)
   let (_ : unit -> _) = instantiate in
   let (_ : unit -> _) = answer_texts in
   ()

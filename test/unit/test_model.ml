@@ -26,8 +26,8 @@ let ids =
         false
         (Id.Question.equal (Id.Question.create ()) (Id.Question.create ())))
   ; test_case "distinct_after_fork" `Quick (fun () ->
-      (* A pre-forking host forks after it drew ids: the parent and the child
-         must not draw the same ones from then on. *)
+      (* A pre-forking host forks after drawing ids: parent and child must not
+         draw the same ones afterwards. *)
       let (_ : Id.Storage.t) = Id.Storage.create () in
       let read_end, write_end = Unix.pipe () in
       match Unix.fork () with
@@ -51,7 +51,7 @@ let ids =
       check string "show" raw_id (Id.Question.show id);
       check string "pp" raw_id (Format.asprintf "%a" Id.Question.pp id))
   ; test_case "ids_from_separate_strings_equal" `Quick (fun () ->
-      (* Two strings with equal contents but different addresses (#4 #53 #77). *)
+      (* Equal contents, different addresses (#4 #53 #77). *)
       let a = Id.Question.of_string_exn (String.sub (raw_id ^ "x") 0 36) in
       let b =
         Id.Question.of_string_exn

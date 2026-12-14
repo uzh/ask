@@ -1,7 +1,7 @@
-(* Shared definitions for the cases in cases/, compiled by check.sh rather than
-   by dune. Compiling it first shows that the library's interfaces are found, so
-   a case can only fail for the reason it names. The uses at the end must
-   compile: they are the correct counterparts of the cases. *)
+(* Shared definitions for cases/, compiled by check.sh, not dune. Compiling it
+   first proves the interfaces are found, so a case can only fail for the
+   reason it names. The uses at the end, the cases' correct counterparts, must
+   compile. *)
 
 module Db = Veins.Pools.Make (struct
     let database () =

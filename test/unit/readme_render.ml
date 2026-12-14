@@ -1,8 +1,7 @@
-(* Prints README.md with each of its ocaml code blocks replaced by the region of
-   readme_example.ml at the same position. The runtest rule in this directory
-   diffs the output against README.md, so a README whose code drifts from the
-   compiled example fails the tests, and [dune promote] copies the example's
-   code into the README. *)
+(* Prints README.md with each ocaml block replaced by the region of
+   readme_example.ml at the same position. The runtest rule diffs this against
+   README.md, so drift from the compiled example fails the tests, and
+   [dune promote] copies the example's code into the README. *)
 
 let begin_marker = "(* README begin *)"
 let end_marker = "(* README end *)"
@@ -20,8 +19,8 @@ let fail fmt =
 let read_lines path = In_channel.with_open_text path In_channel.input_lines
 let is_blank line = String.trim line = ""
 
-(* Blank lines at either end of a region are layout of the example file, not
-   part of the code the README shows. *)
+(* Blank lines at either end of a region are the example's layout, not README
+   code. *)
 let trim_blank_lines lines =
   let drop_leading lines =
     let rec loop = function

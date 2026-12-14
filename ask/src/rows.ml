@@ -5,8 +5,7 @@ let src = Logs.Src.create "ask.rows" ~doc:"ask: decoding stored rows"
 
 module Log = (val Logs.src_log src : Logs.LOG)
 
-(* Row types of results never bind parameters, and those of parameters never
-   decode a result. *)
+(* Result row types never encode, parameter row types never decode. *)
 let read_only _ = Error "read-only row type"
 let write_only _ = Error "write-only row type"
 
@@ -31,8 +30,6 @@ type question =
   ; question : Question.t
   }
 
-(* Options and MIME types are stored comma-joined. Splitting tolerates legacy
-   data: blanks around a piece and empty pieces are dropped. *)
 let split = function
   | None -> []
   | Some joined ->
@@ -168,8 +165,8 @@ let header =
       [ T.int; T.int; T.int; questionnaire_id; template_id; T.string; T.option T.string ]
 ;;
 
-(* A file whose metadata is missing (rows copied from QLU without a storage
-   handle row) is still a file: its name falls back to its storage id. *)
+(* Rows copied from QLU may lack file metadata; the name then falls back to
+   the storage id. *)
 let file ~storage_id ~filename ~size ~mime : Answer.file =
   { storage_id
   ; filename = Option.value filename ~default:(Id.Storage.to_string storage_id)
@@ -203,8 +200,8 @@ type load =
   ; answer : Answer.t option
   }
 
-(* The check runs on the whole row, because the answer columns alone don't
-   know the question's kind. *)
+(* On the whole row: the answer columns alone don't know the question's
+   kind. *)
 let warn_on_mismatch (question : question option) (answer : Answer.t option) =
   match question, answer with
   | Some { question; _ }, Some answer ->

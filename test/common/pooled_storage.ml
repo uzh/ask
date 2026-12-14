@@ -46,8 +46,7 @@ module Make (Db : Veins.Pools_sig.Sig) (Pool : POOL) = struct
   let fail_next_delete () = delete_failure := true
   let on_upload f = hook := Some f
 
-  (* Runs [f] while it holds a connection of the pool, and passes its
-     exceptions through. *)
+  (* Runs [f] holding a pool connection; [f]'s exceptions pass through. *)
   let with_connection f =
     let* result =
       Db.Pool.use ~login:Pool.login Pool.label (fun (_ : Caqti_lwt.connection) ->

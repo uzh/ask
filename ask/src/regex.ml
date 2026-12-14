@@ -1,7 +1,6 @@
-(* The bytes that stand for the non-ASCII characters a pattern names, and the
-   byte for all other non-ASCII characters. All are Latin-1 letters, which is
-   how Re's \w and [:alpha:] treat them, so those classes see every non-ASCII
-   character alike. *)
+(* Bytes for the non-ASCII characters a pattern names, and [other] for the
+   rest. All are Latin-1 letters to Re's \w and [:alpha:], so those classes
+   treat every non-ASCII character alike. *)
 let named =
   List.init 63 (fun i -> Char.chr (0xC0 + i))
   |> List.filter (fun c -> not (Char.equal c '\xD7' || Char.equal c '\xF7'))
@@ -32,9 +31,9 @@ let decode s =
   loop 0 []
 ;;
 
-(* The pattern with one byte per code point. Only character classes need to be
-   understood: inside them a range must have ASCII endpoints, because the bytes
-   of named characters are not in code point order. *)
+(* The pattern with one byte per code point. Only classes need parsing: their
+   ranges need ASCII endpoints, as named characters' bytes are not in code point
+   order. *)
 let translate pattern =
   let table = Hashtbl.create 8 in
   let byte_of code =
@@ -56,8 +55,8 @@ let translate pattern =
   let is c i = i < n && codes.(i) = Char.code c in
   let emit i = Buffer.add_char buffer (byte_of codes.(i)) in
   let ascii i = codes.(i) < 0x80 in
-  (* One class member: a character, or an escape and the character after it.
-     Returns the next index and whether the member is ASCII. *)
+  (* One class member (a character, or an escape and its character): the next
+     index and whether the member is ASCII. *)
   let member i =
     if is '\\' i && i + 1 < n
     then (
@@ -68,8 +67,7 @@ let translate pattern =
       emit i;
       i + 1, ascii i)
   in
-  (* The index of the "]" that closes a POSIX class "[:name:]" starting at
-     [i], if there is one. *)
+  (* The index of the "]" closing a POSIX class "[:name:]" at [i], if any. *)
   let posix_close i =
     if is '[' i && (is ':' (i + 1) || is '=' (i + 1) || is '.' (i + 1))
     then (
@@ -113,8 +111,8 @@ let translate pattern =
       emit i;
       in_class (i + 1) ~previous:(Some true))
     else in_class i ~previous:None
-  (* [previous] is whether the last member was ASCII, [None] at the start of
-     the class or after a range, where a "-" is a member. *)
+  (* [previous]: whether the last member was ASCII; [None] at the class start
+     or after a range, where "-" is a member. *)
   and in_class i ~previous =
     if i < n
     then

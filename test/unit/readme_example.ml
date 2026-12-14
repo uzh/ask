@@ -6,9 +6,8 @@
 (* README begin *)
 open Lwt.Syntax
 
-(* The host's pools. The generic driver keeps this example free of a database
-   driver. A host takes Veins_mariadb.Pools.Make or Veins_postgresql.Pools.Make
-   instead, whose driver also recognises lost connections. *)
+(* The host's pools. A real host uses Veins_mariadb.Pools.Make or
+   Veins_postgresql.Pools.Make, whose drivers also detect lost connections. *)
 module Db = Veins.Pools.Make (struct
     let database () =
       Veins.Database.create
@@ -24,17 +23,13 @@ module Db = Veins.Pools.Make (struct
 
 let main = Veins.Label.create "main"
 
-(* Registers the database with the pools. The host calls it once at startup,
-   before [migrate] or any operation: until then, every statement fails with
-   "Database not registered". *)
+(* Once at startup, before [migrate] or any operation. *)
 let start () = Db.Pool.initialize ()
 
-(* ask's statements need [`Read] and [`Write] (Ask.Needs), so a role of this
-   type may run every operation. *)
+(* ask's statements need [`Read] and [`Write] (Ask.Needs). *)
 let app : [ `Read | `Write ] Veins.Role.t = Veins.Role.v "app"
 
-(* The host's file store. This one keeps the files in memory; a real one writes
-   them to disk or to an object store. *)
+(* An in-memory file store; a real one writes to disk or an object store. *)
 module Files : sig
   include Ask.Storage.S
 
@@ -48,8 +43,7 @@ end = struct
     Lwt.return_unit
   ;;
 
-  (* ask may delete a file twice, or one that was never stored, so this must
-     not fail when the file is missing. *)
+  (* ask may delete a missing file: don't fail. *)
   let delete id =
     Hashtbl.remove files (Ask.Id.Storage.to_string id);
     Lwt.return_unit
@@ -63,8 +57,7 @@ module Handlers = Ask_integrator.Make (Ask_service)
 (* README end *)
 
 (* README begin *)
-(* Fixed ids, so that the host's code can name the template and its
-   questions. *)
+(* Fixed ids, so the host's code can refer to them. *)
 let personal_details =
   Ask.Id.Template.of_string_exn "e7f20021-9bdb-4759-b165-715a39f04954"
 ;;
@@ -87,10 +80,8 @@ let questions =
     ]
 ;;
 
-(* veins commits a transaction whose function returns, also with an [Error],
-   and rolls it back when the function raises. [in_transaction] turns an
-   [Error] into an exception inside the transaction and back into an [Error]
-   outside, so the transaction keeps all of its writes or none. *)
+(* veins commits when the function returns, even with an [Error]; this rolls
+   back on [Error] instead. *)
 let in_transaction (type error) f : (_, error) result Lwt.t =
   let module Abort = struct
     exception Abort of error
@@ -127,8 +118,7 @@ let create_personal_details () =
 (* README end *)
 
 (* README begin *)
-(* ask never registers its migrations: the host registers them next to its
-   own. The integrator's tables refer to ask's, so ask's come first. *)
+(* The integrator's tables refer to ask's, so ask's come first. *)
 let () =
   List.iter Veins.Migration.register (Ask.Migration.all @ Ask_integrator.Migration.all)
 ;;
@@ -137,9 +127,8 @@ module Migrations = Veins.Migration.App.Make (Db)
 
 let migrate () = Migrations.migrate main
 
-(* For a host whose migration set refuses migrations written before those it
-   applied: both packages' migrations, moved after the host's newest one and
-   still in their order. Register these instead of the ones above. *)
+(* For a host that refuses migrations older than its newest: both packages'
+   migrations, moved after it. Register these instead. *)
 let migrations_after_mine () =
   Ask_integrator.Migration.shift_written_at
     (Veins.Migration.ptime_of_string "2027-01-01T00:00:00Z")
@@ -150,9 +139,8 @@ let migrations_after_mine () =
 (* README begin *)
 let member_label = "user"
 
-(* The user's personal details questionnaire. The first call creates the
-   user's handler and the questionnaire; concurrent first calls create one of
-   each. *)
+(* The user's questionnaire, created on the first call (once, also under
+   concurrent calls). *)
 let personal_details_of ctx user =
   let open Lwt_result.Syntax in
   let* handler =
@@ -167,26 +155,22 @@ let personal_details_of ctx user =
   | None -> Lwt.return_error (Ask_integrator.Error.Label_not_found "personal_details")
 ;;
 
-(* A form POST, with every field of the form as text or file. A blank text
-   keeps the stored answer. [`Except_files] reports the required questions,
-   except file questions, that are still unanswered after this call. *)
+(* A form POST. [`Except_files] reports required non-file questions that are
+   still unanswered. *)
 let save_form user inputs =
   let open Lwt_result.Syntax in
-  (* A label context: [answer] calls the file store, which must never wait for
-     a connection this request holds. *)
+  (* A label context: [answer] calls the file store. *)
   let ctx = Db.label_ctx ~role:app main in
   let* questionnaire = personal_details_of ctx user in
   Ask_service.Questionnaires.answer ctx ~required:`Except_files questionnaire inputs
   |> Lwt_result.map_error (fun error -> Ask_integrator.Error.Ask error)
 ;;
 
-(* Text answers also run in the host's own transaction, e.g. when an admin
-   creates a user with a name. *)
+(* Text answers can join the host's transaction. *)
 let create_user user ~first ~last =
   in_transaction (fun ctx ->
     let open Lwt_result.Syntax in
-    (* The integrator comes before the host's first read in this transaction,
-       so that its probes see what concurrent requests committed. *)
+    (* The integrator before the host's first read. *)
     let* questionnaire = personal_details_of ctx user in
     (* The host's INSERT INTO users runs on [ctx] here. *)
     Ask_service.Questionnaires.answer_texts
@@ -200,17 +184,16 @@ let create_user user ~first ~last =
 (* README end *)
 
 (* README begin *)
-(* Run by the host's scheduler every hour, on a label context. *)
+(* Hourly, on a label context. *)
 let sweep () = Ask_service.Maintenance.sweep (Db.label_ctx ~role:app main) ()
 
-(* At shutdown, once the server takes no more requests: waits for the file
-   deletes that still run in the background. *)
+(* At shutdown: waits for the file deletes running in the background. *)
 let shutdown () = Ask_service.Maintenance.flush ()
 (* README end *)
 
 (* README begin *)
-(* RFC 5987 encoding, since a sanitised filename may hold any character
-   except quotes and control characters. *)
+(* RFC 5987: a sanitised filename may hold any character but quotes and
+   control characters. *)
 let percent_encode s =
   let buffer = Buffer.create (String.length s) in
   String.iter
@@ -229,8 +212,7 @@ let headers (file : Ask.Answer.file) =
   ]
 ;;
 
-(* A download route: the file's headers and content, if [user] may see it.
-   The id comes from the client, and ids are not capabilities. *)
+(* A download route. Ids from clients are not capabilities: check the owner. *)
 let download user storage_id =
   let ctx = Db.label_ctx ~role:app main in
   let* owner = Ask_service.Questionnaires.find_file ctx storage_id in

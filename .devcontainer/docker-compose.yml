@@ -1,13 +1,12 @@
 # Works with Docker and (rootless) Podman.
 #
-# Image names are fully qualified (registry included) because Podman does not resolve short
-# names such as `mariadb:10.6` unless the host configures `unqualified-search-registries`.
+# Image names include the registry: Podman does not resolve short names such as `mariadb:10.6`
+# without `unqualified-search-registries`.
 #
-# Podman: add `DEV_USERNS=keep-id:uid=1000,gid=1000` to .devcontainer/.env, otherwise your host
-# user is mapped to root inside the container and `opam` cannot write /workspace.
-# Docker ignores the `x-podman` block and leaves DEV_USERNS empty.
+# Podman: set `DEV_USERNS=keep-id:uid=1000,gid=1000` in .devcontainer/.env, or your host user
+# becomes root in the container and `opam` cannot write /workspace. Docker ignores `x-podman`.
 #
-# SELinux hosts (Fedora, RHEL) additionally need `:z` on the bind mounts.
+# SELinux hosts (Fedora, RHEL) also need `:z` on the bind mounts.
 
 # podman-compose: `--userns keep-id` cannot be combined with pods.
 x-podman:

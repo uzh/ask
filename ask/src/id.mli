@@ -1,11 +1,8 @@
-(** Typed ids.
+(** Typed UUIDs, one abstract type per kind of id.
 
-    Each kind of id is its own abstract type, so a template id can't be passed
-    where a questionnaire id is expected. All of them are UUIDs.
-
-    Ids are not capabilities: [create] uses a non-cryptographic generator, and
-    knowing an id grants nothing. Authorise through
-    [Questionnaires.find_file] and the integrator's ownership lookups. *)
+    Ids are not capabilities: [create] is not cryptographically random, and
+    knowing an id grants nothing. Authorise through [Questionnaires.find_file]
+    and the integrator's ownership lookups. *)
 
 module type S = sig
   type t
@@ -40,5 +37,5 @@ module Template : S
 module Question : S
 module Questionnaire : S
 
-(** A stored file. In QLU it is the sihl storage handle's uuid. *)
+(** A stored file; in QLU, the sihl storage handle's uuid. *)
 module Storage : S

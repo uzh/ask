@@ -16,8 +16,7 @@ let default_limit = 1000
 module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
   module Repo = Repo.Make (Db)
 
-  (* The background releases of this instance, so that [flush] can wait for
-     them. A job removes itself when it ends. *)
+  (* Background releases, for [flush]. A job removes itself when it ends. *)
   let running : (int, unit Lwt.t) Hashtbl.t = Hashtbl.create 8
   let next_job = ref 0
 
@@ -31,10 +30,9 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
         (Printexc.to_string exn))
   ;;
 
-  (* Deletes the file, then the row [delete_row] removes. The row goes only
-     once the file is gone, so a failure at any point leaves the row for the
-     sweeper. Compensation and releases run after the outcome that matters is
-     decided, so a failure here is logged, never raised. *)
+  (* The row goes only after the file, so any failure leaves it for the
+     sweeper. Callers run once the outcome is decided, so failures are
+     logged, never raised. *)
   let delete_file ~action ~delete_row id =
     Lwt.catch
       (fun () ->
@@ -68,12 +66,8 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
     ()
   ;;
 
-  (* Only files whose pending row is still there are deleted. A write that
-     raised may still have committed (a COMMIT whose reply was lost), and then
-     its answers reference the files and their rows are gone. Removing the rows
-     waits for a transaction that still holds them, so the claim sees the
-     outcome. The claimed files are recorded as released in the same
-     transaction, so a failed delete leaves a row for the sweeper. *)
+  (* Recording the claimed files as released in the claiming transaction
+     leaves a row for the sweeper if a delete fails. *)
   let discard ctx ids =
     match ids with
     | [] -> Lwt.return_unit
@@ -90,8 +84,8 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
   let track start =
     let key = !next_job in
     incr next_job;
-    (* The job never fails: [delete_file] catches everything. The guard keeps
-       Lwt's async exception hook, which exits by default, out of reach. *)
+    (* [delete_file] catches everything; this guard just keeps Lwt's async
+       exception hook, which exits by default, out of reach. *)
     let job =
       Lwt.catch start (fun exn ->
         Log.err (fun m -> m "A background release failed: %s" (Printexc.to_string exn));
@@ -128,9 +122,9 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
     { claimed; deleted; failed = List.length outcomes - deleted }
   ;;
 
-  (* A finished job can still be in the table: Lwt may defer the callback
-     that removes it while promises resolve one inside another. Waiting only
-     for the jobs still running keeps this from spinning. *)
+  (* Lwt may defer the removal callback during nested resolution, so a
+     finished job can linger in the table; waiting only for sleeping jobs
+     avoids spinning. *)
   let rec flush () =
     match List.filter Lwt.is_sleeping (List.of_seq (Hashtbl.to_seq_values running)) with
     | [] -> Lwt.return_unit

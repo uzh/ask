@@ -1,8 +1,7 @@
-; Misuses of the typed APIs must not compile. check.sh compiles a fixture
-; against the libraries, then each case, and expects every case to fail with the
-; message its first line names. ask's cases are in cases/, the integrator's in
-; cases_integrator/, each package with its own rule, since opam builds and tests
-; ask without the integrator.
+; Misuses of the typed APIs must not compile. check.sh compiles a fixture, then
+; each case, which must fail with the message its first line names. ask's cases
+; are in cases/, the integrator's in cases_integrator/, with a rule per package
+; since opam tests ask without the integrator.
 
 (rule
  (alias runtest)

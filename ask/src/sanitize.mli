@@ -15,6 +15,6 @@
     - when nothing is left, it is [fallback] followed by that extension. *)
 val filename : fallback:string -> mime:string -> string -> string
 
-(** [label s] is [String.trim s]. Template and integrator labels go through it
+(** [label s] is [String.trim s], applied to template and integrator labels
     before they are compared or stored. *)
 val label : string -> string

@@ -1,15 +1,14 @@
-(* The DDL of every step, one statement per dialect. The tables, columns,
-   constraint names and step boundaries are the same on both dialects, so the
-   derived step ids are too. The conventions are ask's: BINARY(16) UUIDs and
-   exact (nopad_bin) labels on MariaDB, no ON UPDATE (every UPDATE sets
-   [updated]). *)
+(* One statement per step and dialect. Tables, columns, constraint names and
+   step boundaries match across dialects, so the step ids do too. As in ask:
+   BINARY(16) UUIDs and exact (nopad_bin) labels on MariaDB, no ON UPDATE
+   (every UPDATE sets [updated]). *)
 module Ddl = struct
   let mariadb_table_options =
     "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
   ;;
 
-  (* One handler per member and member label, which is also the index of
-     every lookup by member. A host that uses no member label stores ''. *)
+  (* One handler per member and member label; the key also indexes lookups
+     by member. No member label is stored as ''. *)
   let service_mappings : Veins.Dialect.kind -> string = function
     | Mariadb ->
       {sql|CREATE TABLE ask_integration_service_mappings (
@@ -38,9 +37,8 @@ module Ddl = struct
 )|sql}
   ;;
 
-  (* A label is unique per handler, and a questionnaire has one owner. Both
-     unique keys start with a foreign key's column, so they serve as its
-     index. Deleting a handler or a questionnaire removes its links. *)
+  (* A label is unique per handler, and a questionnaire has one owner. Each
+     unique key leads with a foreign key's column and serves as its index. *)
   let questionnaire_mappings : Veins.Dialect.kind -> string = function
     | Mariadb ->
       {sql|CREATE TABLE ask_integration_questionnaire_mappings (
@@ -76,8 +74,7 @@ module Ddl = struct
   ;;
 end
 
-(* Every step has SQL for both dialects, rendered from one function, so a
-   dialect can't be forgotten for a single step. *)
+(* Both dialects come from one function, so no step can miss one. *)
 let step ~label ddl =
   Veins.Migration.Step.create
     ~label
@@ -111,9 +108,8 @@ let shift_written_at at =
       (fun (migration : Veins.Migration.t) -> { migration with written_at })
       migrations
   in
-  (* Only the latest representable instant has no minute after it. Equal
-     times are ordered by namespace, which puts "ask_2…" before
-     "ask_integrator_…" as well. *)
+  (* Only the latest representable instant has no minute after it; equal
+     times still order by namespace, "ask_2…" before "ask_integrator_…". *)
   let later = Option.value (Ptime.add_span at (Ptime.Span.of_int_s 60)) ~default:at in
   with_written_at at Ask.Migration.all @ with_written_at later all
 ;;

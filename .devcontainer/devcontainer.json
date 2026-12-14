@@ -10,8 +10,8 @@
   ],
   "workspaceFolder": "/workspace",
   "remoteUser": "opam",
-  // Dev Containers forwards the host's SSH agent into every terminal and extension. Clear it,
-  // so remote access only works with the scoped PAT from .env (see postCreate.sh).
+  // Dev Containers forwards the host's SSH agent. Clear it, so remote access only works with
+  // the scoped PAT from .env (see postCreate.sh).
   "remoteEnv": {
     "SSH_AUTH_SOCK": ""
   },

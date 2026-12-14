@@ -1,11 +1,10 @@
 (* ask's SQL texts and IN-list buckets, without a database. [Sql] and [Bucket]
-   are private to the library; dune copies their sources into this directory
-   (see dune), so these are the very texts the library sends. *)
+   are private; dune copies their sources here, so these are the very texts
+   the library sends. *)
 
 let dialects = [ Veins.Dialect.Mariadb, "mariadb"; Postgresql, "postgresql" ]
 
-(* ask's texts and ask-integrator's, which dune copies here as
-   Integrator_sql. *)
+(* ask's texts and the integrator's (copied here as Integrator_sql). *)
 let all =
   Sql.all @ List.map (fun (name, sql) -> "integrator " ^ name, sql) Integrator_sql.all
 ;;
@@ -24,8 +23,7 @@ let renders () =
             let text = render kind name sql in
             if String.equal (String.trim text) ""
             then Alcotest.failf "%s is empty on %s" name dialect;
-            (* Caqti parses the text the same way when the request is first
-               rendered for a connection. *)
+            (* As Caqti does when it first renders the request. *)
             match Caqti.Template.Query.parse text with
             | _ -> ()
             | exception exn ->
@@ -38,9 +36,8 @@ let renders () =
     dialects
 ;;
 
-(* Finding the lists a statement returns to the client. The texts are ask's
-   own, written with upper-case keywords and without parentheses inside string
-   literals, which keeps this scanner small. *)
+(* Finding the lists a statement returns. ask's texts use upper-case keywords
+   and no parentheses inside string literals, which keeps this scanner small. *)
 
 let keyword_at s i keyword =
   let length = String.length keyword in
@@ -73,8 +70,7 @@ let find_top_level s ~start keyword =
   scan start 0
 ;;
 
-(* The SELECT list of a statement that is a SELECT, and the RETURNING list of
-   any statement. The SELECT of an INSERT … SELECT feeds the insert and
+(* The SELECT list of a SELECT, and any RETURNING list. An INSERT … SELECT
    returns nothing. *)
 let returned_lists text =
   let text = String.trim text in
@@ -96,8 +92,8 @@ let returned_lists text =
   select @ returning
 ;;
 
-(* Removes every parenthesised group that starts with SELECT: a subquery's
-   columns are not returned. *)
+(* Drops parenthesised groups starting with SELECT: subquery columns are not
+   returned. *)
 let without_subqueries s =
   let buffer = Buffer.create (String.length s) in
   let rec skip i depth =

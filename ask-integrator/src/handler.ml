@@ -16,8 +16,8 @@ type t =
   }
 [@@deriving eq, show]
 
-(* Sorted here rather than in SQL: the dialects order text by different
-   collations, and the same handler must read the same on both. *)
+(* Sorted here, not in SQL: the dialects collate text differently, and a
+   handler must read the same on both. *)
 let create ~id ~member ~member_label ~created ~updated links =
   let links = List.sort (fun a b -> String.compare a.label b.label) links in
   { id; member; member_label; links; created; updated }

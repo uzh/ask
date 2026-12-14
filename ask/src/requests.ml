@@ -24,8 +24,6 @@ type write =
   | `Write
   ]
 
-(* Statements that write, and the locking reads that only writers take, need
-   both rights. *)
 let read = Needs.read
 let write = Veins.Need.(Needs.read & Needs.write)
 
@@ -33,8 +31,8 @@ let request ~needs request_type sql =
   Veins.Request.create ~needs (Veins.Dialect.request Static request_type sql)
 ;;
 
-(* One request per bucket size, all built here at module initialisation, so
-   the SQL texts are fixed and each is prepared once per connection. *)
+(* Built at initialisation, so the SQL texts are fixed and each is prepared
+   once per connection. *)
 let bucketed make =
   let requests = List.map (fun size -> size, make size) Bucket.sizes in
   fun size ->

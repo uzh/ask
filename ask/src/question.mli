@@ -4,8 +4,8 @@ type kind =
   | Text of
       { default : string option
       ; regex : string
-        (** Must match the whole answer. [""] and [".+"] accept any answer that
-            isn't blank. *)
+        (** Must match the whole answer. [""] and [".+"] accept any non-blank
+            answer. *)
       }
   | Country of
       { allow_other : bool
@@ -27,8 +27,8 @@ type t =
   ; help_text : string option
   ; text : string
   ; required : bool
-    (** Stored per template mapping, as in QLU: the same question may be
-        required in one template and optional in another. *)
+    (** Stored per template mapping, as in QLU: a question may be required in
+        one template and optional in another. *)
   ; kind : kind
   }
 [@@deriving eq, show]
@@ -59,7 +59,7 @@ val is_file : t -> bool
 (** [with_required required question] is [question] with [required] set. *)
 val with_required : bool -> t -> t
 
-(** Checks a definition before [Templates.add_question] stores it, and returns
+(** Checks a definition before [Templates.add_question] stores it; returns
     every problem:
 
     - the text is not blank; every text field is valid UTF-8 and fits its
@@ -67,8 +67,9 @@ val with_required : bool -> t -> t
     - a text question's regex compiles, its class ranges have ASCII
       endpoints, and it names at most 61 distinct non-ASCII characters
       (regexes match per character, see the README);
-    - a select question has options, none of them blank, containing a comma,
-      starting or ending with white space, or listed twice, and they fit {!Limits.options_joined} when joined;
+    - a select question has options, none blank, containing a comma, with
+      leading or trailing white space, or listed twice, that fit
+      {!Limits.options_joined} when joined;
     - a file question has MIME types, each valid, supported and listed once,
       that fit {!Limits.options_joined} when joined, and a maximum size in
       [1 .. Limits.max_file_size_mb]. *)

@@ -1,20 +1,20 @@
 (** The integrator's statements on ask's pools.
 
-    Every function runs its statements on the context it is given, one after
-    the other, and decides nothing: probes return what they found, and the
-    service turns that into domain errors. Database failures raise veins'
-    errors. Functions that take a lock require a transaction context, since
-    a lock outside a transaction ends with its statement. Lookups by many ids
-    send one statement per [Bucket.chunks] chunk. *)
+    Functions run their statements in sequence on the given context and
+    decide nothing: probes return what they found, and the service turns
+    that into domain errors. Database failures raise veins' errors. Locking
+    functions need a transaction, since outside one a lock ends with its
+    statement. Lookups by many ids send one statement per [Bucket.chunks]
+    chunk. *)
 
 module Make (_ : Veins.Pools_sig.Sig) : sig
   (** {1 Handler reads} *)
 
   val find : (_, [> `Read ]) Veins.Ctx.t -> Id.Handler.t -> Handler.t option Lwt.t
 
-  (** By internal id, for a transaction that holds the handler's lock. It
-      sees the latest committed rows when the transaction took its locks
-      before its first plain read (see [Sql]). *)
+  (** By internal id, under the handler's lock. Sees the latest committed
+      rows if the transaction locked before its first plain read (see
+      [Sql]). *)
   val find_internal : (_, [> `Read ]) Veins.Ctx.t -> int -> Handler.t option Lwt.t
 
   val find_by_member
@@ -45,17 +45,16 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> int option Lwt.t
 
   (** {!lock} by member key, returning the internal id and the id. The row
-      must exist: {!ensure} in the same transaction leaves it locked, so it
-      does. *)
+      must exist: call it after {!ensure}, which leaves it locked. *)
   val lock_by_member
     :  (Veins.Ctx.transaction, [> `Read | `Write ]) Veins.Ctx.t
     -> Id.Member.t
     -> member_label:string
     -> (int * Id.Handler.t) Lwt.t
 
-  (** Inserts the handler [id] unless the member has one under
-      [member_label]; never raises for that. Either way the member's handler
-      is locked until the transaction ends. *)
+  (** Inserts handler [id] unless the member has one under [member_label],
+      without raising. Either way the member's handler stays locked until
+      the transaction ends. *)
   val ensure
     :  (_, [> `Read | `Write ]) Veins.Ctx.t
     -> Id.Handler.t
@@ -104,9 +103,9 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> Ask.Id.Questionnaire.t list
     -> (int * Ask.Id.Questionnaire.t) list Lwt.t
 
-  (** Those of the questionnaires that a handler links. It sees the latest
-      links when it runs after {!lock_questionnaires} in a transaction that
-      took its locks before its first plain read (see [Sql]). *)
+  (** The questionnaires among these that a handler links. Sees the latest
+      links after {!lock_questionnaires} in a transaction that locked before
+      its first plain read (see [Sql]). *)
   val linked
     :  (_, [> `Read ]) Veins.Ctx.t
     -> Ask.Id.Questionnaire.t list

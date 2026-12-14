@@ -1,8 +1,7 @@
 # OCaml development image for ask (Debian 13, OCaml 5.5.2, opam 2.6).
 #
-# The official opam image publishes only minor-version tags, so the patch release is pinned
-# below and checked at build time. Keep OCAML_VERSION in step with OCAML_VERSION in
-# .github/workflows/ci.yml.
+# The opam image has minor-version tags only, so the patch release is pinned below and checked
+# at build time. Keep OCAML_VERSION in step with .github/workflows/ci.yml.
 FROM docker.io/ocaml/opam:debian-13-ocaml-5.5
 # Fully qualified and pinned: Podman does not resolve short names, and `latest` is not reproducible.
 COPY --from=docker.io/hadolint/hadolint:v2.16.1-alpine /bin/hadolint /bin/hadolint
@@ -19,11 +18,11 @@ USER root
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# UTF-8 for the build and the tests (file names, test strings)
+# UTF-8 file names and test strings
 ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
 
-# The C libraries of the caqti drivers (MariaDB, PostgreSQL) and of their dependencies.
-# Versions come from the Debian 13 release the base image is built on.
+# C libraries of the caqti drivers and their dependencies, at the base image's Debian 13
+# versions.
 # hadolint ignore=DL3008
 RUN apt-get update -q \
   && apt-get -y install --no-install-recommends \
@@ -38,10 +37,9 @@ RUN apt-get update -q \
   && apt-get clean -y \
   && rm -rf /var/lib/apt/lists/*
 
-# Same timezone as the database containers. The image ships several opam binaries; the
-# opam link makes the pinned one the default. _build and .cache become named volumes, so Docker
-# and Podman copy this ownership into them. ~/.claude holds the files docker-compose.yml mounts
-# from the host: created here, it belongs to opam rather than to the runtime's root.
+# Timezone as in the database containers. The image ships several opam binaries; the link
+# picks the pinned one. _build and .cache become named volumes, which copy this ownership.
+# Created here, ~/.claude (for docker-compose.yml's host mounts) belongs to opam, not root.
 RUN ln -fs /usr/share/zoneinfo/Europe/Zurich /etc/localtime \
   && echo "Europe/Zurich" > /etc/timezone \
   && ln -fs "/usr/bin/opam-${OPAM_VERSION}" /usr/bin/opam \
@@ -53,10 +51,9 @@ RUN ln -fs /usr/share/zoneinfo/Europe/Zurich /etc/localtime \
 USER opam
 WORKDIR /workspace
 
-# Migrate the image's opam root to the selected opam, without the sandbox (it does not work in
-# an unprivileged container), and resolve packages from the live repository instead of the
-# image's snapshot. Then make sure the switch runs the pinned compiler: the 5.5 tag moves to
-# each new patch release.
+# Migrate the opam root to the pinned opam, without the sandbox (it fails unprivileged), and use
+# the live repository, not the image's snapshot. Then ensure the pinned compiler: the 5.5 tag
+# moves with each patch release.
 RUN opam init --reinit -ni --disable-sandboxing \
   && opam repository remove --all default \
   && opam repository add default --all-switches --set-default https://opam.ocaml.org \
@@ -66,8 +63,8 @@ RUN opam init --reinit -ni --disable-sandboxing \
   && test "$(opam exec -- ocamlc -version)" = "${OCAML_VERSION}" \
   && opam clean -a -c -s --logs
 
-# GitButler CLI (`but`), installed to ~/.local/bin; the installer verifies the binary's
-# signature. ~/.zshrc is rewritten by the common-utils feature, so the folder goes on PATH here.
+# GitButler CLI (`but`) in ~/.local/bin; the installer verifies its signature. PATH is set
+# here because the common-utils feature rewrites ~/.zshrc.
 RUN curl -fsSL https://gitbutler.com/install.sh | sh > /dev/null
 ENV PATH="/home/opam/.local/bin:${PATH}"
 

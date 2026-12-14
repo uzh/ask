@@ -16,8 +16,7 @@ let handler
         Ask_integrator.Id.Handler.of_string_exn "8c2b37a5-5a1f-4b4e-9d1e-0c6f2f0a4d11")
       links
   =
-  (* The tests build handlers without a database, as only the integrator
-     itself may. *)
+  (* Normally only the integrator builds handlers. *)
   (Ask_integrator.Handler.create [@alert "-integrator_internal"])
     ~id
     ~member:
@@ -83,7 +82,7 @@ let lookups () =
     (Ask_integrator.Handler.has_questionnaire (Ask.Id.Questionnaire.create ()) h)
 ;;
 
-(* Ids of the integrator are their own types, parsed strictly like ask's. *)
+(* The integrator's ids are their own types, parsed strictly like ask's. *)
 let ids () =
   let s = "5D2A0E43-3C6E-4F0B-A51A-6F1F8E8B9C22" in
   let member = Ask_integrator.Id.Member.of_string s in
@@ -121,8 +120,8 @@ let namespace () =
     (List.map (fun (step : Veins.Migration.Step.t) -> step.label) migration.steps)
 ;;
 
-(* The ids are what the state table records. A change here means a deployed
-   database would run the steps again, so they are pinned literally. *)
+(* The state table records these ids: changing one makes deployed databases
+   run the step again, so they are pinned literally. *)
 let step_ids_pinned () =
   Alcotest.(check (list string))
     "step ids"
@@ -152,9 +151,8 @@ let sql_of (step : Veins.Migration.Step.t) kind =
 let dialects = [ Veins.Dialect.Mariadb, "mariadb"; Postgresql, "postgresql" ]
 let contains ~sub s = Re.execp (Re.compile (Re.str sub)) s
 
-(* As for ask's steps: one statement per step, so a failure on MariaDB can't
-   leave a step half applied, and no IF NOT EXISTS, so an existing table fails
-   the step. *)
+(* As in ask: one statement per step, so a MariaDB failure can't half-apply a
+   step, and no IF NOT EXISTS, so an existing table fails the step. *)
 let one_plain_statement_per_step () =
   List.iter
     (fun (step : Veins.Migration.Step.t) ->
@@ -178,8 +176,7 @@ let tables () =
     Ask_integrator.Migration.tables
 ;;
 
-(* The cleaner's list must name every table the migration creates, and only
-   those. *)
+(* The cleaner's list names exactly the tables the migration creates. *)
 let tables_created () =
   let created kind =
     List.filter_map
@@ -205,9 +202,9 @@ let namespaces migrations =
     migrations
 ;;
 
-(* The integrator's tables refer to ask's, so in any set the integrator's
-   migrations must run after ask's, also when a host lists them the other way
-   round or moves both with shift_written_at. *)
+(* The integrator's tables refer to ask's, so its migrations must run after
+   ask's, even when a host lists them the other way round or moves them with
+   shift_written_at. *)
 let integrator_ordered_after_ask () =
   let expected = namespaces Ask.Migration.all @ namespaces Ask_integrator.Migration.all in
   Alcotest.(check (list string))

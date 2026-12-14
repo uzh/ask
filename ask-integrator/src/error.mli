@@ -1,7 +1,6 @@
-(** Domain errors of the integrator.
-
-    The integrator raises no exception of its own: domain outcomes are
-    [(_, t) result]. Database failures pass through as veins' errors. *)
+(** Domain errors of the integrator, returned as [(_, t) result]; it raises
+    no exception of its own. Database failures pass through as veins'
+    errors. *)
 
 type t =
   | Handler_not_found of Id.Handler.t
@@ -9,9 +8,8 @@ type t =
       { member : Id.Member.t
       ; member_label : string
       }
-  (** The member already has a handler under [member_label], or the id
-      passed to [create] is taken (then the error names the handler that
-      has it). *)
+  (** The member already has a handler under [member_label], or [create]'s
+      id is taken (then it names that id's handler). *)
   | Invalid_label of string
   (** Empty after trimming (a questionnaire label), longer than 255 code
       points, or not valid UTF-8 (U+0000 counts as invalid). *)
@@ -23,11 +21,10 @@ type t =
       { label : string
       ; expected : Ask.Id.Template.t
       }
-  (** [find_or_create]: the handler links [label] to a questionnaire of
-      another template than [expected]. *)
+  (** [find_or_create]: [label] links a questionnaire of a template other
+      than [expected]. *)
   | Questionnaire_not_found of Ask.Id.Questionnaire.t
   | Questionnaire_linked of Ask.Id.Questionnaire.t
-  (** A questionnaire belongs to one handler under one label: it is linked
-      already, or a call lists it twice. *)
-  | Ask of Ask.Error.t (** An error of the ask operation the integrator ran. *)
+  (** Linked already, or listed twice in one call. *)
+  | Ask of Ask.Error.t (** From an ask operation the integrator ran. *)
 [@@deriving eq, show]

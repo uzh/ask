@@ -84,9 +84,9 @@ let int_query sql =
   Caqti.Templater.direct T.(unit -->! int) sql |> Veins.Request.create ~needs:Setup.admin
 ;;
 
-(* The member label QLU uses. Every handler of the tests has it, the noise
-   handlers' too, so a lookup that ignored it would still be caught by the
-   member, and the other way round. *)
+(* The member label QLU uses, on every handler including the noise ones: a
+   lookup ignoring it is still caught by the member, and the other way
+   round. *)
 let member_label = "qlu_attribute"
 
 (* The tables as [Cleanup.tables] names them, for the row deltas. *)
@@ -139,8 +139,8 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
 
   (* {2 Helpers} *)
 
-  (* Template labels are unique. The counter keeps them apart within a test;
-     the cleaner deletes them between tests. *)
+  (* Template labels are unique: the counter keeps them apart within a test,
+     the cleaner between tests. *)
   let templates_made = ref 0
 
   let template ?(questions = [ text_question () ]) () =
@@ -229,9 +229,8 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
       Cleanup.tables
   ;;
 
-  (* [rows_added f] is [f ()]'s value with the number of rows it added
-     (or removed) per table, in the order of [Cleanup.tables], leaving out
-     the tables it didn't change. *)
+  (* [rows_added f] is [f ()]'s value with the row delta of each table it
+     changed, in [Cleanup.tables] order. *)
   let rows_added f =
     let* before = row_counts () in
     let* value = f () in
@@ -284,8 +283,7 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
         | exn -> Lwt.reraise exn)
   ;;
 
-  (* Long enough for the database clock to move on, so that a bumped
-     [updated] is later than the one before. *)
+  (* Long enough for a bumped [updated] to be later than the one before. *)
   let pause () = Lwt_unix.sleep 0.05
   let flush = Ask_service.Maintenance.flush
 
@@ -515,8 +513,8 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
     check_noise "link" noise
   ;;
 
-  (* QLU updated links by the wrong column; with the noise handlers first,
-     no handler's id equals one of its links' ids, so that would show. *)
+  (* QLU updated links by the wrong column; the noise handlers offset the
+     ids, so that would show. *)
   let test_relabel_with_offset_ids () =
     let* noise = noise () in
     let* first, second = two_handlers () in
@@ -856,10 +854,9 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
       Alcotest.(check int) name expected n;
       value
     in
-    (* The fast path's read; then, in the transaction: the templates' lock,
-       the handler's upsert, its lock, its read, one insert per
-       questionnaire, the questionnaires' lock, one insert of every link,
-       the bump and the final read. *)
+    (* Fast-path read; in the transaction: templates' lock, handler upsert,
+       its lock, its read, one insert per questionnaire, questionnaires'
+       lock, one insert for all links, bump, final read. *)
     let* created =
       count "find_or_create: three new links" 12 (fun () ->
         Counted_handlers.find_or_create (ctx ()) ~member:owner ~member_label ~templates)
@@ -884,10 +881,9 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
       count "questionnaires of a handler" 1 (fun () ->
         Counted_handlers.questionnaires (ctx ()) h)
     in
-    (* [create] inserts every link with one statement: the count doesn't
-       grow with them. The questionnaires' lock, the probe for linked ones,
-       the probe of the member, the handler's insert, the links' insert and
-       the read. *)
+    (* One insert for all links, so one link or three cost the same:
+       questionnaires' lock, probe for linked ones, member probe, handler
+       insert, links insert, read. *)
     let* questionnaires = instantiate_n t1 4 in
     let* (_ : (Handler.t, Ask_integrator.Error.t) result) =
       count "create with one link" 6 (fun () ->
@@ -916,10 +912,9 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
             ~member_label
             ~templates))
     in
-    (* The handler's lock, the questionnaire's lock, the handler's read, the
-       probe for the questionnaire's links, the link's insert, the bump and
-       the final read. The atomicity test of [link] injects its failure by
-       this order. *)
+    (* Handler lock, questionnaire lock, handler read, probe for the
+       questionnaire's links, link insert, bump, final read.
+       [test_link_failure_rolls_back] relies on this order. *)
     let* extra = instantiate_n t2 1 in
     let* (_ : (Handler.t, Ask_integrator.Error.t) result) =
       count "link" 7 (fun () ->
@@ -970,8 +965,8 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
     let* questionnaires = instantiate_n t1 2 in
     let q1, q2 = pair "questionnaires" questionnaires in
     let* h = create [ "a", q1 ] in
-    (* The handler's lock, the questionnaire's lock, the read, the probe for
-       a link, the insert; then the bump fails. *)
+    (* Handler lock, questionnaire lock, read, link probe, insert; then the
+       bump fails. *)
     Faulty_db.fail_at 6;
     let* (), added =
       rows_added (fun () ->
@@ -985,9 +980,9 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
     Alcotest.check handler "unchanged" h found;
     let* owner = Handlers.find_by_questionnaire (ctx ()) q2 in
     Alcotest.(check (option handler)) "not linked" None owner;
-    (* As counted in [test_statement_counts]: the fast path's read, the
-       templates' lock, the upsert, the lock, the read, two instantiations,
-       the questionnaires' lock; then the links' insert fails. *)
+    (* As in [test_statement_counts]: fast-path read, templates' lock,
+       upsert, lock, read, two instantiations, questionnaires' lock; then
+       the links insert fails. *)
     Faulty_db.fail_at 9;
     let owner = Member.create () in
     let* (), added =
@@ -1006,9 +1001,9 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
     check_noise "failures" noise
   ;;
 
-  (* Every [Error] is decided before the first write: on a label context and
-     inside a host's transaction that commits, it leaves every table, ask's
-     and the integrator's, as it was. *)
+  (* Every [Error] comes before the first write: no table of ask or the
+     integrator changes, on a label context or in a host's transaction that
+     commits. *)
   let test_error_paths_leave_no_rows () =
     let* noise = noise () in
     let* other_template = template () in

@@ -2,57 +2,53 @@
     under labels.
 
     [Make (Ask_service)] runs on [Ask_service]'s pools and calls its
-    operations, so the integrator always works on the same instance as the
-    host's ask. Apply it once per ask instance.
+    operations, so it always works on the host's ask instance. Apply it once
+    per ask instance.
 
-    {b Errors.} Domain outcomes are [(_, Error.t) result]; an error of an ask
-    operation the integrator ran is [Error.Ask]. Database failures pass
-    through as veins' exceptions. The integrator catches no database error:
-    conflicts are found by probes under a lock, or by inserts that don't
-    raise, before any write. Only races between calls that choose the same
-    new handler id or member key ([create]) can still raise.
+    {b Errors.} Domain outcomes are [(_, Error.t) result], with ask's errors
+    as [Error.Ask]. Database failures pass through as veins' exceptions; none
+    is caught, as conflicts are found before any write, by probes under a
+    lock or by inserts that don't raise. Only [create] calls racing for the
+    same new handler id or member key can still raise.
 
     {b Locks before reads.} An operation that writes takes its row locks
     before it reads, so its probes see what concurrent writers committed.
-    In a host transaction that read before it called the integrator, on
-    MariaDB (REPEATABLE READ keeps the snapshot of the transaction's first
-    read) or on PostgreSQL above READ COMMITTED, the probes read that older
-    snapshot and can miss a change committed since. A conflicting write then
-    raises veins' unique-violation error instead of returning the typed
-    error, [find_or_create] can return [Handler_not_found] for a handler
-    created concurrently, and [delete] keeps a questionnaire linked since.
-    The integrator's own transactions, and a host transaction whose first
-    read is the integrator's, are not affected.
+    Not so in a host transaction that read before calling the integrator, on
+    MariaDB (REPEATABLE READ keeps the first read's snapshot) or on
+    PostgreSQL above READ COMMITTED: the probes read that older snapshot. A
+    conflicting write then raises veins' unique-violation error instead of
+    the typed error, [find_or_create] can return [Handler_not_found] for a
+    handler created concurrently, and [delete] keeps a questionnaire linked
+    since. The integrator's own transactions, and host transactions whose
+    first read is the integrator's, are not affected.
 
     {b Transactions.} An operation that writes runs in one transaction: its
-    own, or the context's when the context is one. Every [Error] is decided
-    before the first write, so it leaves nothing behind, also in a host's
-    transaction. Operations that delete questionnaires delete their files
-    after the transaction commits, in the background ([Ask_service]'s
-    [Maintenance.flush] waits for them).
+    own, or [ctx] when that is one. Every [Error] is decided before the
+    first write, so it leaves nothing behind, even in a host's transaction.
+    Files of deleted questionnaires go after the commit, in the background
+    ([Ask_service]'s [Maintenance.flush] waits for them).
 
-    {b Labels.} Labels are trimmed ({!Ask.Sanitize.label}) and compared
-    exactly. A questionnaire label must not be empty; a member label may be
-    [""] (none). Both are at most 255 code points of valid UTF-8, or
+    {b Labels.} Trimmed ({!Ask.Sanitize.label}) and compared exactly. A
+    questionnaire label must not be empty; a member label may be [""]
+    (none). Both are at most 255 code points of valid UTF-8, or
     [Invalid_label].
 
-    {b Authorisation.} Ids are not capabilities: check that a client may act
-    on a questionnaire with [find_by_questionnaire] or
-    {!Handler.has_questionnaire} before acting on an id it sent. *)
+    {b Authorisation.} Ids are not capabilities: before acting on an id a
+    client sent, check the client's access with [find_by_questionnaire] or
+    {!Handler.has_questionnaire}. *)
 
 module type S = sig
   (** The ask instance the integrator runs on, and whose pools it uses. *)
   module Ask_service : Ask.S
 
   (** [find_or_create ctx ~member ~member_label ~templates] is the member's
-      handler under [member_label], with a questionnaire of each template of
-      [templates] linked under its label: one statement when they all exist
-      and [ctx] is not a transaction. Otherwise, in one transaction, it
-      creates the handler if it is missing, locks it, and instantiates and
-      links only the labels still missing then, so concurrent calls create
-      one handler and one questionnaire per label. In a transaction [ctx] it
-      always takes this second path, so that its first read follows the
-      handler's lock.
+      handler under [member_label], with a questionnaire of each template
+      linked under its label. One statement when all exist and [ctx] is not
+      a transaction. Otherwise, in one transaction, it creates the handler if
+      missing, locks it, then instantiates and links only the labels still
+      missing, so concurrent calls create one handler and one questionnaire
+      per label. A transaction [ctx] always takes this path, so its first
+      read follows the handler's lock.
 
       Errors: [Invalid_label], [Label_taken] (a label listed twice),
       [Ask (Template_not_found _)], [Template_mismatch] (a label links a

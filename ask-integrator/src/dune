@@ -6,9 +6,8 @@
  (preprocess
   (pps ppx_deriving.eq ppx_deriving.show)))
 
-; Bucket is private to ask, and the integrator's IN lists follow the same
-; rule: its source is compiled here a second time, so both libraries pad to
-; the same sizes. It depends on caqti only.
+; Bucket is private to ask: compile its source here too, so both libraries
+; pad IN lists to the same sizes. It needs caqti only.
 
 (copy_files
  (files ../../ask/src/bucket.{ml,mli}))

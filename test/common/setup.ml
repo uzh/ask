@@ -93,9 +93,9 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
       exec_opt (Veins.Dialect.set_fk_checks kind true))
   ;;
 
-  (* ask counts lengths in code points, as VARCHAR(n) does on a UTF8
-     database. A PostgreSQL database in another encoding (SQL_ASCII counts
-     bytes) refuses answers ask accepts, so the suite refuses it up front. *)
+  (* ask counts lengths in code points, like VARCHAR(n) on UTF8. In another
+     encoding (SQL_ASCII counts bytes) PostgreSQL rejects answers ask
+     accepts, so refuse it up front. *)
   let check_encoding () =
     let* kind = kind () in
     match kind with

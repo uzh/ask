@@ -1,21 +1,19 @@
-(** Every SQL text of ask, per dialect.
+(** ask's SQL texts, per {!Veins.Dialect.kind}.
 
-    Each value renders the statement for one {!Veins.Dialect.kind}; [Requests]
-    turns them into static requests, so Caqti renders each once per
-    connection's dialect. Parameters are [?]. A UUID column is only ever
-    selected or returned through {!Veins.Dialect.uuid_select_fragment} and
-    compared or written through {!Veins.Dialect.uuid_value_fragment}: on
-    MariaDB the columns are [BINARY(16)], and a raw value would reach the
-    decoder as 16 bytes. The unit test [sql_uuid_columns_wrapped] checks this
-    for every text in {!all}.
+    [Requests] makes them static requests, rendered once per connection's
+    dialect. Parameters are [?]. UUID columns are only selected or returned
+    through {!Veins.Dialect.uuid_select_fragment} and compared or written
+    through {!Veins.Dialect.uuid_value_fragment}: on MariaDB they are
+    [BINARY(16)], and a raw value would reach the decoder as 16 bytes. The
+    unit test [sql_uuid_columns_wrapped] checks every text in {!all}.
 
-    Every UPDATE sets [updated] itself: the tables have no [ON UPDATE]
-    clause, which PostgreSQL lacks. *)
+    Every UPDATE sets [updated] itself, since PostgreSQL has no [ON UPDATE]
+    clause. *)
 
 type t = Veins.Dialect.kind -> string
 
-(** [in_list kind n] is [n] UUID placeholders, comma-separated, for an IN
-    list of {!Bucket.sizes}. *)
+(** [in_list kind n]: [n] comma-separated UUID placeholders for an IN list,
+    [n] one of {!Bucket.sizes}. *)
 val in_list : Veins.Dialect.kind -> int -> string
 
 (** {1 Templates} *)
@@ -24,15 +22,14 @@ val in_list : Veins.Dialect.kind -> int -> string
     label. *)
 val template_probe : t
 
-(** {!template_probe} as a locking read, which returns the latest committed
-    rows on MariaDB too, whose plain reads keep the first snapshot. *)
+(** {!template_probe} as a locking read: it returns the latest committed rows
+    also on MariaDB, whose plain reads keep the first snapshot. *)
 val template_probe_latest : t
 
 (** Inserts a template. Parameters: id, label, description. Row: the internal
-    id. On PostgreSQL a conflict returns no row ([ON CONFLICT DO NOTHING]),
-    so the transaction stays usable; on MariaDB it raises a duplicate-key
-    error, which only undoes the statement (the repository turns it into no
-    row). *)
+    id. On a conflict PostgreSQL returns no row ([ON CONFLICT DO NOTHING]) and
+    the transaction stays usable; MariaDB raises a duplicate-key error that
+    undoes only the statement (the repository turns it into no row). *)
 val template_insert : t
 
 (** A template with its questions, by id: one row per question, by order, or
@@ -66,8 +63,8 @@ val mapping_insert : t
 val mapping_find : t
 
 (** Sets [required] on a mapping. Parameters: required, internal mapping id.
-    MariaDB 10.6 has no [UPDATE … RETURNING], so the mapping is found with
-    {!mapping_find} first. *)
+    MariaDB 10.6 lacks [UPDATE … RETURNING], so {!mapping_find} finds the
+    mapping first. *)
 val mapping_set_required : t
 
 (** {1 Questionnaires} *)
@@ -76,14 +73,14 @@ val mapping_set_required : t
 val questionnaire_exists : t
 
 (** Inserts a questionnaire of a template. Parameters: questionnaire id,
-    template id. Row: the internal id; none when the template doesn't exist,
-    and then nothing was written. *)
+    template id. Row: the internal id; none, and nothing written, when the
+    template doesn't exist. *)
 val questionnaire_insert : t
 
-(** The load statement: questionnaires with their template, questions and
-    answers, one row per question (one with NULL question columns for a
-    template without questions), ordered by questionnaire and question order.
-    Parameters: [n] questionnaire ids ({!in_list}). Columns:
+(** Questionnaires with their template, questions and answers: one row per
+    question (one with NULL question columns for a template without
+    questions), by questionnaire and question order. Parameters: [n]
+    questionnaire ids ({!in_list}). Columns:
 
     - questionnaire: internal id, internal template id, version, id,
       template id, label, description;
@@ -94,36 +91,33 @@ val questionnaire_insert : t
     - answer: text, storage id, filename, size, MIME type. *)
 val load : int -> t
 
-(** {!load} of one questionnaire that reads the latest committed rows, for
-    a transaction that holds the questionnaire's lock and whose plain read
-    turned out stale. MariaDB reads with [LOCK IN SHARE MODE]: a locking read
-    sees the latest committed rows instead of the transaction's read view.
-    PostgreSQL adds nothing: under READ COMMITTED each statement takes a
-    fresh snapshot, here after the lock was granted. Parameter: id.
+(** {!load} of one questionnaire, reading the latest committed rows: for a
+    transaction that holds the questionnaire's lock but whose plain read was
+    stale. MariaDB adds [LOCK IN SHARE MODE], as a locking read ignores the
+    transaction's read view. PostgreSQL adds nothing: under READ COMMITTED
+    each statement takes a fresh snapshot, here after the lock. Parameter: id.
 
     {b Writers don't read with this by default.} On MariaDB under REPEATABLE
-    READ the locking read takes shared next-key locks on the answers' unique
-    index, also on the gaps where a questionnaire has no answer yet. Two
-    writers of different questionnaires then wait for each other's inserts
-    there, and InnoDB aborts one of them with a deadlock (errno 1213). A
-    writer therefore locks the questionnaire with {!questionnaire_lock} and
-    reads with the plain {!load}; the read view of its transaction starts at
-    that first plain read, after the lock, unless a host's transaction read
-    before. The [version] the lock returns tells the two cases apart, and only
-    a stale plain read falls back to this one, gap locks and all. *)
+    READ it takes shared next-key locks on the answers' unique index,
+    including the gaps where a questionnaire has no answer yet. Writers of
+    different questionnaires then wait for each other's inserts there, and
+    InnoDB aborts one with a deadlock (errno 1213). So a writer locks with
+    {!questionnaire_lock} and reads with the plain {!load}, whose read view
+    starts after the lock unless a host's transaction read before. The lock's
+    [version] tells the cases apart; only a stale plain read falls back to
+    this one, gap locks and all. *)
 val load_locked : t
 
-(** Locks a questionnaire row, serialising every writer of its answers. Being
-    a locking read, it sees the latest committed version on both dialects.
+(** Locks a questionnaire row, serialising every writer of its answers. As a
+    locking read it sees the latest committed version on both dialects.
     Parameter: id. Row: internal id, internal template id, version. *)
 val questionnaire_lock : t
 
-(** Counts a change of a questionnaire's answers: increments [version] and
-    sets [updated]. Every statement that writes [ask_answers] runs in a
-    transaction that locked the questionnaire with {!questionnaire_lock} and
-    bumps it once before the commit, so an unchanged [version] means
-    unchanged answers. Deleting the questionnaire needs no bump: a later
-    {!questionnaire_lock} finds no row. Parameter: internal id. *)
+(** Increments a questionnaire's [version] and sets [updated]. Every
+    transaction that writes [ask_answers] holds {!questionnaire_lock} and bumps
+    once before committing, so an unchanged [version] means unchanged answers.
+    Deleting a questionnaire needs no bump: a later lock finds no row.
+    Parameter: internal id. *)
 val questionnaire_bump : t
 
 (** Where a stored file belongs. Parameter: storage id. Row: questionnaire
@@ -131,14 +125,14 @@ val questionnaire_bump : t
 val file_find : t
 
 (** Writes the answer to one question, replacing the stored one. An
-    unchanged text and file keep [updated] as it was. Parameters: answer id
-    (used only for a new row), internal questionnaire, template and mapping
-    ids, text, storage id, filename, size, MIME type. *)
+    unchanged text and file keep [updated]. Parameters: answer id (used only
+    for a new row), internal questionnaire, template and mapping ids, text,
+    storage id, filename, size, MIME type. *)
 val answer_upsert : t
 
-(** Deletes the answer to one question, by the full unique key, so that
-    MariaDB looks up that one row instead of locking a range. Parameters: internal questionnaire,
-    template and mapping ids. *)
+(** Deletes the answer to one question by the full unique key, so MariaDB
+    locks that one row rather than a range. Parameters: internal
+    questionnaire, template and mapping ids. *)
 val answer_delete : t
 
 (** Locks questionnaires. Parameters: [n] ids. Rows: the internal ids
@@ -166,16 +160,15 @@ val ledger_insert_released : t
 (** Removes the [pending] rows of files an answer now references, in the
     transaction that writes the answer. A row the sweeper claimed meanwhile
     is [released] and not returned. Parameters: [n] storage ids. Rows: the
-    storage ids whose row was removed. *)
+    storage ids removed. *)
 val ledger_activate : int -> t
 
 (** Removes the [released] row of a deleted file. Parameter: storage id. *)
 val ledger_delete_released : t
 
-(** Marks [pending] rows older than a grace period [released], so the
-    sweeper deletes their files. The cutoff is computed on the database
-    clock, which also filled [created]. Parameter: the grace period in
-    microseconds. *)
+(** Marks [pending] rows older than a grace period [released], for the
+    sweeper to delete. The cutoff uses the database clock, which also filled
+    [created]. Parameter: the grace period in microseconds. *)
 val ledger_claim_stale : t
 
 (** The oldest [released] rows. Parameter: limit. Rows: storage ids. *)

@@ -1,11 +1,10 @@
-(** What a call of [answer] or [answer_texts] writes, decided from the
-    questionnaire as stored.
+(** What [answer] or [answer_texts] writes, planned against the stored
+    questionnaire.
 
-    The service plans twice when files are submitted: once on a load before
-    the transaction, which decides what to upload, and once on the reload
-    under the questionnaire's lock, which decides what to write. Both apply
-    {!Validation.changes}, so the second plan only differs when the
-    questionnaire changed in between. *)
+    With files, the service plans twice: before the transaction, to decide
+    the uploads, and under the questionnaire's lock, to decide the writes.
+    Both use {!Validation.changes}, so they only differ if the questionnaire
+    changed in between. *)
 
 type write =
   | Upsert of Rows.answer (** Insert or replace the answer to one question. *)
@@ -18,11 +17,11 @@ type write =
 type t =
   { writes : write list (** In question order; only real changes. *)
   ; uploads : (Id.Question.t * Validation.file) list
-    (** The new files the writes store, by question: their pending ledger
-        rows must be activated in the transaction that writes them. *)
+    (** New files the writes store, by question; their pending ledger rows
+        must be activated in the writing transaction. *)
   ; releases : Id.Storage.t list
-    (** Stored files the writes replace or remove: they get a [released]
-        ledger row in that transaction, and are deleted after it committed. *)
+    (** Stored files the writes replace or remove; they get a [released]
+        ledger row in that transaction and are deleted after the commit. *)
   }
 
 (** [make ~required loaded inputs] plans [inputs] against [loaded]. The error

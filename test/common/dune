@@ -1,5 +1,5 @@
-; Helpers shared by the per-dialect integration suites. The library has no
-; package, so it is built only when a test that needs it is.
+; Helpers for the per-dialect integration suites. No package, so it is built
+; only when a test needs it.
 
 (library
  (name ask_test_common)

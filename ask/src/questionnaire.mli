@@ -29,10 +29,9 @@ type required =
   | `All
   ]
 
-(** [create ~id template answers] is the questionnaire [id] of [template].
-    Each item takes the answer [answers] has for its question; answers to
-    other questions are ignored. It builds the read model; it stores
-    nothing. *)
+(** [create ~id template answers] is the questionnaire [id] of [template],
+    each item with its answer from [answers]; answers to other questions are
+    ignored. It stores nothing. *)
 val create : id:Id.Questionnaire.t -> Template.t -> (Id.Question.t * Answer.t) list -> t
 
 val find_item : Id.Question.t -> t -> item option
@@ -47,17 +46,17 @@ val missing_required : ?except_files:bool -> t -> Id.Question.t list
 (** Whether every required question has an answer. *)
 val is_complete : t -> bool
 
-(** [with_submitted inputs questionnaire] shows [inputs] as if they were
-    stored, for re-rendering a rejected form: [Text s] becomes
-    [Some (Answer.Text s)], [Clear] becomes [None], and [File] leaves the item
-    unchanged. Inputs for other questions are ignored.
+(** [with_submitted inputs questionnaire] shows [inputs] as if stored, to
+    re-render a rejected form: [Text s] becomes [Some (Answer.Text s)], [Clear]
+    becomes [None], [File] leaves the item unchanged. Inputs for other
+    questions are ignored.
 
-    [Questionnaires.answer] never reads a questionnaire value back: it reloads
-    the definitions by id, so this overlay can't change what is accepted. *)
+    [Questionnaires.answer] reloads the definitions by id, so this overlay
+    can't change what is accepted. *)
 val with_submitted : (Id.Question.t * Answer_input.t) list -> t -> t
 
-(** A dry run of [Questionnaires.answer] with the same rules and no I/O: files
-    are fully decoded and sniffed. The error is [Invalid_answers] with every
+(** A dry run of [Questionnaires.answer]: same rules, no I/O (files are still
+    decoded and sniffed). The error is [Invalid_answers] with every
     problem. *)
 val validate
   :  required:required
@@ -65,10 +64,10 @@ val validate
   -> (Id.Question.t * Answer_input.t) list
   -> (unit, Error.t) result
 
-(** What [Questionnaires.answer] would do with [inputs]: the questions whose
-    answer it would write or delete, in question order. Inputs that change
-    nothing are left out: blank texts, texts equal to the stored one, and
-    clears of missing answers. Fails as {!validate} does. *)
+(** The questions whose answer [Questionnaires.answer] would write or delete
+    for [inputs], in question order. Inputs that change nothing are left out:
+    blank texts, texts equal to the stored one, clears of missing answers.
+    Fails as {!validate} does. *)
 val changes
   :  required:required
   -> t

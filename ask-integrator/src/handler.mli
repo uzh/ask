@@ -22,13 +22,11 @@ type t = private
 [@@deriving eq, show]
 
 (** [create ~id ~member ~member_label ~created ~updated links] is a handler
-    with [links] sorted by label. It builds the read model; it stores nothing
-    and checks nothing.
+    with [links] sorted by label. It stores and checks nothing.
 
-    It is the integrator's own constructor, for its repository and its unit
-    tests. A host gets handlers from {!Service.S} only, which is why [t] is
-    private; a handler built here may name ids that no row has. The alert
-    makes a host's use of it visible. *)
+    Internal to the integrator's repository and unit tests: hosts get
+    handlers from {!Service.S}, hence the private [t] and the alert. A
+    handler built here may name ids that no row has. *)
 val create
   :  id:Id.Handler.t
   -> member:Id.Member.t
