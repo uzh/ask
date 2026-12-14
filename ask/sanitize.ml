@@ -5,7 +5,7 @@ let basename name =
     | Some i -> i + 1
   in
   let start = max (after '/') (after '\\') in
-  String.sub name start (String.length name - start)
+  CCString.drop start name
 ;;
 
 let is_dropped uchar =
@@ -45,9 +45,9 @@ let max_extension = 16
 let split_extension name =
   match String.rindex_opt name '.' with
   | Some i when i > 0 && i < String.length name - 1 ->
-    let extension = String.sub name i (String.length name - i) in
+    let stem, extension = CCString.take_drop i name in
     (match Utf8.length extension with
-     | Some length when length <= max_extension -> String.sub name 0 i, extension
+     | Some length when length <= max_extension -> stem, extension
      | _ -> name, "")
   | _ -> name, ""
 ;;

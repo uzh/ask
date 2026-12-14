@@ -19,7 +19,7 @@ let truncate n s =
       loop (index + Uchar.utf_decode_length (String.get_utf_8_uchar s index)) (count + 1)
   in
   let index = loop 0 0 in
-  if index >= String.length s then s else String.sub s 0 index
+  CCString.take index s
 ;;
 
 let filter f s =

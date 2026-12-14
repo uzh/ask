@@ -59,7 +59,7 @@ ask and ask-integrator are rewritten on [veins](https://github.com/uzh/veins) in
 
 ### Removed
 
-- **Sihl.** The packages no longer depend on `sihl`, `sihl-storage`, `conformist`, `yojson`, `containers` or `str`. There are no lifecycles and no service registration.
+- **Sihl.** The packages no longer depend on `sihl`, `sihl-storage`, `conformist`, `yojson` or `str`. There are no lifecycles and no service registration.
 - **Public test helpers and `clean`.** Test cleaners delete the rows of `Ask.Migration.tables` and `Ask_integrator.Migration.tables`.
 
 ### Fixed

@@ -17,7 +17,10 @@ let pad = function
   | [] -> []
   | first :: _ as chunk ->
     let length = List.length chunk in
-    let size = List.find (fun size -> size >= length) sizes in
+    (* [chunks] never exceeds [max], the last size, so a size is always found. *)
+    let size =
+      List.find_opt (fun size -> size >= length) sizes |> Option.value ~default:length
+    in
     chunk @ List.init (size - length) (fun _ -> first)
 ;;
 

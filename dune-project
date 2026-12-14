@@ -53,6 +53,8 @@
    (>= 3.5.0))
   (logs
    (>= 0.7.0))
+  (containers
+   (>= 3.0))
   (ppx_deriving
    (>= 6.0))
   (alcotest

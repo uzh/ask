@@ -59,11 +59,10 @@ let filename_extension filename =
     | Some i, None | None, Some i -> i + 1
     | Some i, Some j -> max i j + 1
   in
-  let name = String.sub filename start (String.length filename - start) in
+  let name = CCString.drop start filename in
   match String.rindex_opt name '.' with
   | None -> ""
-  | Some i ->
-    String.lowercase_ascii (String.sub name (i + 1) (String.length name - i - 1))
+  | Some i -> String.lowercase_ascii (CCString.drop (i + 1) name)
 ;;
 
 let has_prefix_at ~at prefix s =

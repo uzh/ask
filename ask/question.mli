@@ -9,10 +9,10 @@ module Kind : sig
           (** Must match the whole answer. [""] and [".+"] accept any
               non-blank answer. *)
         }
-    | Country of (** The answer is a code of {!Country.all}. *)
+    | Country of
         { allow_other : bool
           (** Also accept {!Country.other}, for a form's "other" choice. *)
-        }
+        } (** The answer is a code of {!Country.all}. *)
     | Select of { options : string list }
     | Yes_no
     | Date
