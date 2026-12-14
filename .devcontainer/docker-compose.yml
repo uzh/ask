@@ -1,4 +1,17 @@
-version: "3.8"
+# Works with Docker and (rootless) Podman.
+#
+# Image names are fully qualified (registry included) because Podman does not resolve short
+# names such as `mariadb:10.6` unless the host configures `unqualified-search-registries`.
+#
+# Podman: add `DEV_USERNS=keep-id:uid=1000,gid=1000` to .devcontainer/.env, otherwise your host
+# user is mapped to root inside the container and `opam` cannot write /workspace.
+# Docker ignores the `x-podman` block and leaves DEV_USERNS empty.
+#
+# SELinux hosts (Fedora, RHEL) additionally need `:z` on the bind mounts.
+
+# podman-compose: `--userns keep-id` cannot be combined with pods.
+x-podman:
+  in_pod: false
 
 services:
   dev:
@@ -7,36 +20,69 @@ services:
       dockerfile: Dockerfile
     volumes:
       # default user is "opam"
-      - ..:/workspace:cached
-      - opam:/home/opam/.opam:cached
-      - build:/workspace/_build:cached
-      - ${HOME}${USERPROFILE}/.ssh:/home/opam/.ssh
-      - ${HOME}${USERPROFILE}/.gitconfig:/home/opam/.gitconfig
-      - ${HOME}${USERPROFILE}/.gitignore_global:/home/opam/.gitignore_global
-    depends_on: [database]
-    ports: [3000:3000]
-    command: /workspace/.devcontainer/wait-for-database.sh test sleep infinity
+      - ..:/workspace
+      - build:/workspace/_build
+      - opam-5.5.2-2.6:/home/opam/.opam
+      - cache:/home/opam/.cache
+      # Optional: shares Claude Code's config. The folder must exist on the host
+      # (`mkdir -p ~/.claude`): Podman refuses a missing source, Docker creates it owned by root.
+      - ${HOME}/.claude:/home/opam/.claude
+    env_file: [.env]
+    userns_mode: ${DEV_USERNS:-}
+    depends_on:
+      database-mariadb:
+        condition: service_healthy
+      database-postgres:
+        condition: service_healthy
+    # PID 1 ignores SIGTERM unless it traps it; without the trap every stop waits for the timeout.
+    command: ["/bin/sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
 
-  database:
-    image: mariadb:10.3
+  database-mariadb:
+    image: docker.io/library/mariadb:10.6
+    restart: unless-stopped
     command: --max_allowed_packet=629145600
-    ports: [3310:3306]
+    # Bound to localhost because the passwords below are public. The host ports differ from
+    # veins (3344/3345) and QLU (3306), so all three devcontainers can run at once, and they are
+    # >= 1024 for rootless Podman.
+    ports: ["127.0.0.1:3346:3306"]
     environment:
-      - TZ=Europe/Zurich
-      - MYSQL_ALLOW_EMPTY_PASSWORD='yes'
-      - MYSQL_ROOT_HOST=%
-      - MYSQL_DATABASE=development
-      - MYSQL_USER=root
+      # Not UTC on purpose: the tests then show that sessions are pinned to UTC.
+      TZ: Europe/Zurich
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: password
+      MYSQL_DATABASE: development
+      MYSQL_ROOT_PASSWORD: password
     volumes:
-      - ./data/db:/var/lib/mysql
-      - ./init:/docker-entrypoint-initdb.d/:ro
+      - db-mariadb:/var/lib/mysql
+      - ./init-mariadb:/docker-entrypoint-initdb.d/:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
 
-  adminer:
-    image: adminer:4.7.6-standalone
-    restart: always
-    ports: [8080:8080]
-    depends_on: [database]
+  database-postgres:
+    image: docker.io/library/postgres:18
+    restart: unless-stopped
+    ports: ["127.0.0.1:3347:5432"]
+    environment:
+      TZ: Europe/Zurich
+      POSTGRES_PASSWORD: root
+      POSTGRES_USER: root
+      POSTGRES_DB: development
+    volumes:
+      # PostgreSQL 18 and later keep PGDATA in a versioned subfolder of /var/lib/postgresql.
+      - db-postgres:/var/lib/postgresql
+      - ./init-postgres:/docker-entrypoint-initdb.d/:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "root", "-d", "development"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
 
 volumes:
-  opam:
   build:
+  cache:
+  opam-5.5.2-2.6:
+  db-mariadb:
+  db-postgres:
