@@ -10,4 +10,4 @@
 ; pad IN lists to the same sizes. It needs caqti only.
 
 (copy_files
- (files ../../ask/src/bucket.{ml,mli}))
+ (files ../ask/bucket.{ml,mli}))

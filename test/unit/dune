@@ -41,12 +41,12 @@
 ; second time (they depend on veins and caqti only).
 
 (copy_files
- (files ../../ask/src/{sql,bucket}.{ml,mli}))
+ (files ../../ask/{sql,bucket}.{ml,mli}))
 
 ; The integrator's Sql, renamed, so test_sql checks its texts too.
 
 (rule
- (copy ../../ask-integrator/src/sql.ml integrator_sql.ml))
+ (copy ../../ask-integrator/sql.ml integrator_sql.ml))
 
 (rule
- (copy ../../ask-integrator/src/sql.mli integrator_sql.mli))
+ (copy ../../ask-integrator/sql.mli integrator_sql.mli))

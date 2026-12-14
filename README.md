@@ -191,7 +191,7 @@ Every operation takes a veins context whose role grants `` `Read `` (and `` `Wri
 
 - **Pass a label context to `Questionnaires.answer` and `Maintenance.sweep`.** They call the file store and commit on their own. Their type refuses a transaction, and a connection held around them could make a store on a pool of one wait forever.
 - **`answer_texts` and `Questionnaires.delete`** delete the files they remove right away, or, in a transaction, once it has committed (and not at all if it rolls back).
-- **Call the integrator before the host's first read in a transaction.** Its writes lock before they probe. After an earlier read, on MariaDB (`REPEATABLE READ`) or on PostgreSQL above `READ COMMITTED`, the probes see a stale snapshot, and a conflict raises veins' unique-violation error instead of a typed error ([ask-integrator/src/service.mli](ask-integrator/src/service.mli) lists the cases). `answer_texts` may follow host reads: the questionnaire's `version` shows a stale snapshot, and it reads again.
+- **Call the integrator before the host's first read in a transaction.** Its writes lock before they probe. After an earlier read, on MariaDB (`REPEATABLE READ`) or on PostgreSQL above `READ COMMITTED`, the probes see a stale snapshot, and a conflict raises veins' unique-violation error instead of a typed error ([ask-integrator/service.mli](ask-integrator/service.mli) lists the cases). `answer_texts` may follow host reads: the questionnaire's `version` shows a stale snapshot, and it reads again.
 
 ```ocaml
 let member_label = "user"
@@ -310,7 +310,7 @@ Send `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`; th
 - **Domain errors** are `Error` values naming the ids involved. The integrator wraps ask's as `Ask_integrator.Error.Ask`.
 - **`Invalid_answers`** lists every problem as `(question id, Ask.Error.answer)`. `Ask.Error.message` gives an English text without ids or answer data. `Ask.Questionnaire.with_submitted` shows a rejected form again as filled in; `Ask.Questionnaire.validate` checks inputs without writing.
 - **`Conflict`**: the sweeper claimed an upload that was still running. Retry.
-- **Database failures** pass through as `Veins.Error.Failed` and `Veins.Error.Exn`; `Db.is_connection_error` tells an outage from a failed statement. Conflicts are found by probes before any write, so they don't abort the host's transaction. Races on keys the caller chose can still raise a unique violation; [ask/src/service.mli](ask/src/service.mli) and [ask-integrator/src/service.mli](ask-integrator/src/service.mli) list them.
+- **Database failures** pass through as `Veins.Error.Failed` and `Veins.Error.Exn`; `Db.is_connection_error` tells an outage from a failed statement. Conflicts are found by probes before any write, so they don't abort the host's transaction. Races on keys the caller chose can still raise a unique violation; [ask/service.mli](ask/service.mli) and [ask-integrator/service.mli](ask-integrator/service.mli) list them.
 - **File store failures** pass through after ask has deleted the files it stored in that call.
 
 ```ocaml

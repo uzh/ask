@@ -11,13 +11,13 @@
   fixture.ml
   (:cases
    (glob_files cases/*.ml))
-  (alias ../../ask/src/check))
+  (alias ../../ask/check))
  (action
   (run
    sh
    %{dep:check.sh}
    fixture.ml
-   %{workspace_root}/ask/src/.ask.objs/byte
+   %{workspace_root}/ask/.ask.objs/byte
    --
    %{cases})))
 
@@ -29,14 +29,14 @@
   fixture_integrator.ml
   (:cases
    (glob_files cases_integrator/*.ml))
-  (alias ../../ask/src/check)
-  (alias ../../ask-integrator/src/check))
+  (alias ../../ask/check)
+  (alias ../../ask-integrator/check))
  (action
   (run
    sh
    %{dep:check.sh}
    fixture_integrator.ml
-   %{workspace_root}/ask/src/.ask.objs/byte
-   %{workspace_root}/ask-integrator/src/.ask_integrator.objs/byte
+   %{workspace_root}/ask/.ask.objs/byte
+   %{workspace_root}/ask-integrator/.ask_integrator.objs/byte
    --
    %{cases})))
