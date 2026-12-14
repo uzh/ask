@@ -81,7 +81,7 @@ let syntax =
            check bool mime true (Option.is_some (Mime.extension mime)))
         Mime.supported)
   ; test_case "extension" `Quick (fun () ->
-      (* QLU's mime_to_ext answered "pdf" for everything (#19). *)
+      (* Every type has its own extension, not ".pdf" for all. *)
       check (option string) "pdf" (Some ".pdf") (Mime.extension pdf);
       check (option string) "png" (Some ".png") (Mime.extension "image/png");
       check (option string) "jpeg" (Some ".jpg") (Mime.extension "image/jpeg");

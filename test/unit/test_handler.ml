@@ -27,8 +27,8 @@ let handler
     links
 ;;
 
-(* QLU's Handler.equal used List.for_all2, which raises on lists of different
-   lengths (#66). The derived equality is total. *)
+(* List.for_all2 would raise on lists of different lengths; the derived
+   equality is total. *)
 let handler_equal_lengths () =
   let shared = link ~questionnaire "personal_details" in
   let one = handler [ shared ] in

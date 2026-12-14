@@ -51,7 +51,7 @@ let ids =
       check string "show" raw_id (Id.Question.show id);
       check string "pp" raw_id (Format.asprintf "%a" Id.Question.pp id))
   ; test_case "ids_from_separate_strings_equal" `Quick (fun () ->
-      (* Equal contents, different addresses (#4 #53 #77). *)
+      (* Equal contents, different addresses. *)
       let a = Id.Question.of_string_exn (String.sub (raw_id ^ "x") 0 36) in
       let b =
         Id.Question.of_string_exn

@@ -164,8 +164,8 @@ let link_insert (_ : Veins.Dialect.kind) =
     (String.concat ", " links_columns)
 ;;
 
-(* Keyed on handler and label, which identify one link (QLU's port compared
-   the link's id with the handler's: #26 #46 #62). *)
+(* Keyed on handler and label, which identify one link, not on the link's id
+   compared with the handler's. *)
 let link_relabel kind =
   Printf.sprintf
     "UPDATE ask_integration_questionnaire_mappings SET questionnaire_label = ?, updated \
