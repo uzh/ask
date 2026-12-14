@@ -38,14 +38,15 @@ RUN apt-get update -q \
   && apt-get clean -y \
   && rm -rf /var/lib/apt/lists/*
 
-# Same timezone as the database containers. The image ships several opam binaries; the last
-# step makes the pinned one the default. The folders become named volumes, so Docker and Podman
-# copy this ownership into them.
+# Same timezone as the database containers. The image ships several opam binaries; the
+# opam link makes the pinned one the default. _build and .cache become named volumes, so Docker
+# and Podman copy this ownership into them. ~/.claude holds the files docker-compose.yml mounts
+# from the host: created here, it belongs to opam rather than to the runtime's root.
 RUN ln -fs /usr/share/zoneinfo/Europe/Zurich /etc/localtime \
   && echo "Europe/Zurich" > /etc/timezone \
   && ln -fs "/usr/bin/opam-${OPAM_VERSION}" /usr/bin/opam \
-  && mkdir -p /workspace/_build /home/opam/.cache \
-  && chown -R opam:opam /workspace/_build /home/opam/.cache
+  && mkdir -p /workspace/_build /home/opam/.cache /home/opam/.claude \
+  && chown -R opam:opam /workspace/_build /home/opam/.cache /home/opam/.claude
 
 # The base image defines `opam` (uid 1000), which owns the opam root; keep the name.
 # hadolint ignore=DL3066

@@ -26,9 +26,14 @@ services:
       # OS, OCaml and opam versions, so a change to the Dockerfile starts a fresh opam root.
       - opam-debian12-5.5.2-2.6:/home/opam/.opam
       - cache:/home/opam/.cache
-      # Optional: shares Claude Code's config. The folder must exist on the host
-      # (`mkdir -p ~/.claude`): Podman refuses a missing source, Docker creates it owned by root.
-      - ${HOME}/.claude:/home/opam/.claude
+      # Optional: shares Claude Code's user settings, skills and CLAUDE.md with the host, like
+      # the econ-claude-config feature; sessions and credentials stay in the container. The
+      # sources must exist on the host (`mkdir -p ~/.claude/skills && touch
+      # ~/.claude/CLAUDE.md`, and a settings.json): Podman refuses a missing source, and Docker
+      # creates it as a root-owned folder, even where a file belongs.
+      - ${HOME}/.claude/settings.json:/home/opam/.claude/settings.json
+      - ${HOME}/.claude/skills:/home/opam/.claude/skills
+      - ${HOME}/.claude/CLAUDE.md:/home/opam/.claude/CLAUDE.md
     env_file: [.env]
     userns_mode: ${DEV_USERNS:-}
     depends_on:
