@@ -1,0 +1,53 @@
+; Tests without a database: they run anywhere `dune test` runs. They belong to
+; ask-integrator because some of them link both libraries (the handler model,
+; the order of both packages' migrations).
+
+(tests
+ (names
+  test_model
+  test_validation
+  test_mime
+  test_sanitize
+  test_migration
+  test_sql
+  test_api_types
+  test_handler
+  readme_example)
+ (modules :standard \ readme_render)
+ (package ask-integrator)
+ (libraries ask ask_integrator veins caqti lwt uuidm ptime re alcotest))
+
+; README.md's ocaml blocks are the regions of readme_example.ml, in order. The
+; rule renders the README with the example's regions in place of its blocks and
+; diffs the result against README.md: the tests fail when the two drift apart,
+; and `dune promote` copies the example's code into the README.
+
+(executable
+ (name readme_render)
+ (modules readme_render))
+
+(rule
+ (with-stdout-to
+  README.md.rendered
+  (run ./readme_render.exe %{dep:../../README.md} %{dep:readme_example.ml})))
+
+(rule
+ (alias runtest)
+ (package ask-integrator)
+ (action
+  (diff ../../README.md README.md.rendered)))
+
+; Sql and Bucket are private modules of ask, which no test outside the library
+; can reach. test_sql checks their sources as they are, compiled here a second
+; time: both depend on veins and caqti only.
+
+(copy_files
+ (files ../../ask/src/{sql,bucket}.{ml,mli}))
+
+; The integrator's Sql, under another name, so test_sql checks its texts too.
+
+(rule
+ (copy ../../ask-integrator/src/sql.ml integrator_sql.ml))
+
+(rule
+ (copy ../../ask-integrator/src/sql.mli integrator_sql.mli))

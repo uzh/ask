@@ -1,0 +1,15 @@
+; Misuses of ask's typed API must not compile. check.sh compiles fixture.ml
+; against the library, then each case in cases/, and expects every case to fail
+; with the message its first line names.
+
+(rule
+ (alias runtest)
+ (package ask)
+ (deps
+  check.sh
+  fixture.ml
+  (:cases
+   (glob_files cases/*.ml))
+  (alias ../../ask/src/check))
+ (action
+  (run sh %{dep:check.sh} %{workspace_root}/ask/src/.ask.objs/byte %{cases})))

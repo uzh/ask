@@ -1,14 +1,18 @@
 (library
  (name ask)
  (public_name ask)
- (libraries sihl sihl-storage)
+ (libraries veins caqti caqti-lwt lwt uuidm ptime re base64 logs)
+ (modules_without_implementation storage)
+ (private_modules
+  utf8
+  validation
+  plan
+  tx
+  sql
+  bucket
+  rows
+  requests
+  repo
+  ledger)
  (preprocess
-  (pps
-   ppx_fields_conv
-   ppx_deriving_yojson
-   ppx_deriving.eq
-   ppx_deriving.show
-   ppx_deriving.make
-   ppx_sexp_conv)))
-
-(include_subdirs unqualified)
+  (pps ppx_deriving.eq ppx_deriving.show)))

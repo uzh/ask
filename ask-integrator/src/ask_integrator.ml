@@ -1,4 +1,9 @@
-module type Sig = Service.Sig
+module Id = Id
+module Error = Error
+module Handler = Handler
+module Migration = Migration
+module Service = Service
 
-module Model = Model
-module MariaDb = Service.MariaDb
+module type S = Service.S
+
+module Make = Service.Make

@@ -1,13 +1,14 @@
 (library
  (name ask_integrator)
  (public_name ask-integrator)
- (libraries sihl ask)
+ (libraries ask veins caqti lwt uuidm ptime logs)
+ (private_modules sql bucket rows requests repo)
  (preprocess
-  (pps
-   ppx_fields_conv
-   ppx_deriving.eq
-   ppx_deriving.show
-   ppx_deriving.make
-   ppx_sexp_conv)))
+  (pps ppx_deriving.eq ppx_deriving.show)))
 
-(include_subdirs unqualified)
+; Bucket is private to ask, and the integrator's IN lists follow the same
+; rule: its source is compiled here a second time, so both libraries pad to
+; the same sizes. It depends on caqti only.
+
+(copy_files
+ (files ../../ask/src/bucket.{ml,mli}))

@@ -1,0 +1,20 @@
+; Helpers shared by the per-dialect integration suites. The library has no
+; package, so it is built only when a test that needs it is.
+
+(library
+ (name ask_test_common)
+ (wrapped false)
+ (libraries
+  ask
+  ask_integrator
+  veins
+  caqti
+  caqti-lwt
+  lwt
+  lwt.unix
+  alcotest
+  alcotest-lwt
+  base64
+  ptime
+  logs
+  logs.fmt))
