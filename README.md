@@ -510,7 +510,10 @@ let message errors question =
 The project is set up for [Dev Containers](https://containers.dev/) (VS Code,
 or any tool that reads `.devcontainer/devcontainer.json`) with Docker or
 rootless Podman. It starts three services: the OCaml development container,
-MariaDB 10.6 and PostgreSQL 18.
+MariaDB 10.6 and PostgreSQL 18. The development image
+(`.devcontainer/Dockerfile`) builds on the official `ocaml/opam` Debian 12
+image with OCaml 5.5.2 and opam 2.6, and includes hadolint and the GitButler
+CLI (`but`).
 
 1. Copy `.devcontainer/.env.example` to `.devcontainer/.env` and fill it in:
    the git identity, a fine-grained GitHub token for this repository, and with

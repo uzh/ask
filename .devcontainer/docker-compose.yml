@@ -22,7 +22,9 @@ services:
       # default user is "opam"
       - ..:/workspace
       - build:/workspace/_build
-      - opam-5.5.2-2.6:/home/opam/.opam
+      # Filled from the image only when the volume is created: the name carries the image's
+      # OS, OCaml and opam versions, so a change to the Dockerfile starts a fresh opam root.
+      - opam-debian12-5.5.2-2.6:/home/opam/.opam
       - cache:/home/opam/.cache
       # Optional: shares Claude Code's config. The folder must exist on the host
       # (`mkdir -p ~/.claude`): Podman refuses a missing source, Docker creates it owned by root.
@@ -83,6 +85,6 @@ services:
 volumes:
   build:
   cache:
-  opam-5.5.2-2.6:
+  opam-debian12-5.5.2-2.6:
   db-mariadb:
   db-postgres:

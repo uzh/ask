@@ -30,7 +30,7 @@
         "editor.formatOnSave": true,
         "files.insertFinalNewline": true,
         "files.associations": { "*.ml": "ocaml", "*.mli": "ocaml", ".env*": "dotenv" },
-        "ocaml.sandbox": { "kind": "opam", "switch": "5.5.2" }
+        "ocaml.sandbox": { "kind": "opam", "switch": "5.5" }
       },
       "extensions": [
         "DavidAnson.vscode-markdownlint",
