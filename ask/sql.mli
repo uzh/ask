@@ -86,8 +86,8 @@ val questionnaire_insert : t
       template id, label, description;
     - question: mapping id, order, question id, label, help text, text,
       required, default value, regex, type, maximum file size, MIME types,
-      options, allow_other (NULLs read as QLU did: required false, regex
-      [.+], type text, allow_other false);
+      options, allow_other (NULLs read as the column defaults: required
+      false, regex [.+], type text, allow_other false);
     - answer: text, storage id, filename, size, MIME type. *)
 val load : int -> t
 

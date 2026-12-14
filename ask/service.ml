@@ -1,18 +1,22 @@
 open Lwt.Syntax
 
-type file_owner =
-  { questionnaire : Id.Questionnaire.t
-  ; question : Id.Question.t
-  ; file : Answer.file
-  }
-[@@deriving eq, show]
+module File_owner = struct
+  type t =
+    { questionnaire : Id.Questionnaire.t
+    ; question : Id.Question.t
+    ; file : Answer.File.t
+    }
+  [@@deriving eq, show]
+end
 
-type report =
-  { claimed : int
-  ; deleted : int
-  ; failed : int
-  }
-[@@deriving eq, show]
+module Report = struct
+  type t =
+    { claimed : int
+    ; deleted : int
+    ; failed : int
+    }
+  [@@deriving eq, show]
+end
 
 module type S = sig
   module Db : Veins.Pools_sig.Sig
@@ -61,24 +65,23 @@ module type S = sig
       -> Id.Questionnaire.t list
       -> Questionnaire.t list Lwt.t
 
-    type nonrec file_owner = file_owner =
-      { questionnaire : Id.Questionnaire.t
-      ; question : Id.Question.t
-      ; file : Answer.file
-      }
+    module File_owner = File_owner
 
-    val find_file : (_, [> `Read ]) Veins.Ctx.t -> Id.Storage.t -> file_owner option Lwt.t
+    val find_file
+      :  (_, [> `Read ]) Veins.Ctx.t
+      -> Id.Storage.t
+      -> File_owner.t option Lwt.t
 
     val answer
       :  (Veins.Ctx.no_transaction, [> `Read | `Write ]) Veins.Ctx.t
-      -> required:Questionnaire.required
+      -> required:Questionnaire.Required.t
       -> Id.Questionnaire.t
       -> (Id.Question.t * Answer_input.t) list
       -> (unit, Error.t) result Lwt.t
 
     val answer_texts
       :  (_, [> `Read | `Write ]) Veins.Ctx.t
-      -> required:Questionnaire.required
+      -> required:Questionnaire.Required.t
       -> Id.Questionnaire.t
       -> (Id.Question.t * string option) list
       -> (unit, Error.t) result Lwt.t
@@ -90,31 +93,24 @@ module type S = sig
   end
 
   module Maintenance : sig
-    type nonrec report = report =
-      { claimed : int
-      ; deleted : int
-      ; failed : int
-      }
-
-    val pp_report : Format.formatter -> report -> unit
-    val show_report : report -> string
+    module Report = Report
 
     val sweep
       :  (Veins.Ctx.no_transaction, [> `Read | `Write ]) Veins.Ctx.t
       -> ?grace:Ptime.Span.t
       -> ?limit:int
       -> unit
-      -> report Lwt.t
+      -> Report.t Lwt.t
 
     val flush : unit -> unit Lwt.t
   end
 end
 
 (* At most one error: with an invalid encoding the length is meaningless. *)
-let check_field ~field ~max value : Error.definition list =
+let check_field ~field ~max value : Error.Definition.t list =
   match Utf8.length value with
-  | None -> [ Error.Invalid_encoding field ]
-  | Some length when length > max -> [ Error.Too_long { field; max } ]
+  | None -> [ Error.Definition.Invalid_encoding field ]
+  | Some length when length > max -> [ Error.Definition.Too_long { field; max } ]
   | Some _ -> []
 ;;
 
@@ -122,7 +118,7 @@ let check_field ~field ~max value : Error.definition list =
 let check_template ~label ~description =
   let label =
     if String.equal label ""
-    then [ Error.Empty "label" ]
+    then [ Error.Definition.Empty "label" ]
     else check_field ~field:"label" ~max:Limits.template_label label
   in
   let description =
@@ -152,7 +148,9 @@ let check_question (question : Question.t) ~order =
     | Ok () -> []
     | Error errors -> errors
   in
-  match definition @ if order < 0 then [ Error.Invalid_order order ] else [] with
+  match
+    definition @ if order < 0 then [ Error.Definition.Invalid_order order ] else []
+  with
   | [] -> Ok ()
   | errors -> Error (Error.Invalid_question { question = question.id; errors })
 ;;
@@ -188,7 +186,7 @@ let with_uploaded uploads inputs =
     inputs
 ;;
 
-let report_of ({ claimed; deleted; failed } : Ledger.report) =
+let report_of ({ claimed; deleted; failed } : Ledger.report) : Report.t =
   { claimed; deleted; failed }
 ;;
 
@@ -272,11 +270,7 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
   end
 
   module Questionnaires = struct
-    type nonrec file_owner = file_owner =
-      { questionnaire : Id.Questionnaire.t
-      ; question : Id.Question.t
-      ; file : Answer.file
-      }
+    module File_owner = File_owner
 
     let insert ctx id ~template =
       let+ inserted = Repo.insert_questionnaire ctx id ~template in
@@ -308,7 +302,7 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
     let find_file ctx id =
       let+ found = Repo.find_file ctx id in
       Option.map
-        (fun ({ questionnaire; question; file } : Rows.file_owner) ->
+        (fun ({ questionnaire; question; file } : Rows.file_owner) : File_owner.t ->
            { questionnaire; question; file })
         found
     ;;
@@ -470,14 +464,7 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
   end
 
   module Maintenance = struct
-    type nonrec report = report =
-      { claimed : int
-      ; deleted : int
-      ; failed : int
-      }
-
-    let pp_report = pp_report
-    let show_report = show_report
+    module Report = Report
 
     let sweep ctx ?grace ?limit () =
       let+ report = Ledger.sweep ctx ?grace ?limit () in

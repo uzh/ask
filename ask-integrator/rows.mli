@@ -26,7 +26,7 @@ type handler_row =
   ; member_label : string
   ; created : Ptime.t
   ; updated : Ptime.t
-  ; link : Handler.link option
+  ; link : Handler.Link.t option
   }
 
 val handler_row : handler_row Caqti.Template.Row_type.t

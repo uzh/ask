@@ -39,7 +39,8 @@ let template_insert (kind : Veins.Dialect.kind) =
 ;;
 
 (* Mapping and question are one LEFT JOIN operand, so a template without
-   questions still gives a row. The COALESCEs read NULLs as QLU did. *)
+   questions still gives a row. The COALESCEs read NULLs as the column
+   defaults. *)
 let question_columns kind =
   Printf.sprintf
     "m.id, m.question_order, %s, q.label, q.help_text, q.text, COALESCE(m.required, \

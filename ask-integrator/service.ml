@@ -146,7 +146,9 @@ let ( let*? ) result f =
 ;;
 
 let find_link label (handler : Handler.t) =
-  List.find_opt (fun (link : Handler.link) -> String.equal link.label label) handler.links
+  List.find_opt
+    (fun (link : Handler.Link.t) -> String.equal link.label label)
+    handler.links
 ;;
 
 let has_label label handler = Option.is_some (find_link label handler)
@@ -433,10 +435,10 @@ module Make (Ask_service : Ask.S) = struct
     let+ found =
       Ask_service.Questionnaires.find_many
         ctx
-        (List.map (fun (link : Handler.link) -> link.questionnaire) handler.links)
+        (List.map (fun (link : Handler.Link.t) -> link.questionnaire) handler.links)
     in
     List.filter_map
-      (fun (link : Handler.link) ->
+      (fun (link : Handler.Link.t) ->
          List.find_opt
            (fun (questionnaire : Ask.Questionnaire.t) ->
               Ask.Id.Questionnaire.equal questionnaire.id link.questionnaire)
@@ -584,7 +586,7 @@ module Make (Ask_service : Ask.S) = struct
           else
             Ask_service.Questionnaires.delete
               tx
-              (List.map (fun (link : Handler.link) -> link.questionnaire) handler.links)
+              (List.map (fun (link : Handler.Link.t) -> link.questionnaire) handler.links)
         in
         let+ () = Repo.delete tx internal in
         Ok ()))

@@ -37,20 +37,24 @@
     an id a client sent. *)
 
 (** Where a stored file belongs. *)
-type file_owner =
-  { questionnaire : Id.Questionnaire.t
-  ; question : Id.Question.t
-  ; file : Answer.file
-  }
-[@@deriving eq, show]
+module File_owner : sig
+  type t =
+    { questionnaire : Id.Questionnaire.t
+    ; question : Id.Question.t
+    ; file : Answer.File.t
+    }
+  [@@deriving eq, show]
+end
 
 (** What one [Maintenance.sweep] did. *)
-type report =
-  { claimed : int (** Uploads pending longer than the grace period, now released. *)
-  ; deleted : int (** Released files deleted, with their ledger rows. *)
-  ; failed : int (** Released files whose delete raised; their rows stay. *)
-  }
-[@@deriving eq, show]
+module Report : sig
+  type t =
+    { claimed : int (** Uploads pending longer than the grace period, now released. *)
+    ; deleted : int (** Released files deleted, with their ledger rows. *)
+    ; failed : int (** Released files whose delete raised; their rows stay. *)
+    }
+  [@@deriving eq, show]
+end
 
 module type S = sig
   (** The pools the contexts come from. *)
@@ -127,16 +131,15 @@ module type S = sig
       -> Id.Questionnaire.t list
       -> Questionnaire.t list Lwt.t
 
-    type nonrec file_owner = file_owner =
-      { questionnaire : Id.Questionnaire.t
-      ; question : Id.Question.t
-      ; file : Answer.file
-      }
+    module File_owner = File_owner
 
     (** Where a stored file belongs, for download routes: check that the
         client may see the questionnaire before serving the file. One
         statement. *)
-    val find_file : (_, [> `Read ]) Veins.Ctx.t -> Id.Storage.t -> file_owner option Lwt.t
+    val find_file
+      :  (_, [> `Read ]) Veins.Ctx.t
+      -> Id.Storage.t
+      -> File_owner.t option Lwt.t
 
     (** [answer ctx ~required questionnaire inputs] validates [inputs] (text
         and files, mixed) against the stored questionnaire, stores the new
@@ -157,7 +160,7 @@ module type S = sig
         than its grace period: retry). *)
     val answer
       :  (Veins.Ctx.no_transaction, [> `Read | `Write ]) Veins.Ctx.t
-      -> required:Questionnaire.required
+      -> required:Questionnaire.Required.t
       -> Id.Questionnaire.t
       -> (Id.Question.t * Answer_input.t) list
       -> (unit, Error.t) result Lwt.t
@@ -177,7 +180,7 @@ module type S = sig
         transaction, an [Error] has written nothing. *)
     val answer_texts
       :  (_, [> `Read | `Write ]) Veins.Ctx.t
-      -> required:Questionnaire.required
+      -> required:Questionnaire.Required.t
       -> Id.Questionnaire.t
       -> (Id.Question.t * string option) list
       -> (unit, Error.t) result Lwt.t
@@ -192,14 +195,7 @@ module type S = sig
   end
 
   module Maintenance : sig
-    type nonrec report = report =
-      { claimed : int
-      ; deleted : int
-      ; failed : int
-      }
-
-    val pp_report : Format.formatter -> report -> unit
-    val show_report : report -> string
+    module Report = Report
 
     (** [sweep ctx ()] deletes the files of uploads that never committed
         (pending longer than [grace], default 1 hour, on the database clock)
@@ -215,7 +211,7 @@ module type S = sig
       -> ?grace:Ptime.Span.t
       -> ?limit:int
       -> unit
-      -> report Lwt.t
+      -> Report.t Lwt.t
 
     (** Waits for the background file deletes after a host's transaction
         committed, including those starting meanwhile: for graceful shutdown

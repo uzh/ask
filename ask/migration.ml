@@ -40,7 +40,7 @@ module Ddl = struct
   ;;
 
   (* [question_type], [validation_regex] and the mappings' [required] are
-     nullable with defaults, as in QLU, so rows copied from QLU keep their
+     nullable with defaults, as in ask 0.2, so rows copied from 0.2 keep their
      NULLs; the reader COALESCEs. [allow_other] only matters for country
      questions; other kinds store FALSE. *)
   let questions : Veins.Dialect.kind -> string = function

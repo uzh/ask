@@ -1,5 +1,6 @@
-(* From QLU's app/context/utils/countries.ml. Never rename: stored answers
-   are these names. *)
+(* ask 0.2's country list, named as in CLDR 49's English short names.
+   Answers store the codes, so a code never changes; a name may (keep the
+   old one in [former]). *)
 let all =
   [ "AF", "Afghanistan"
   ; "AX", "Åland Islands"
@@ -84,7 +85,7 @@ let all =
   ; "FR", "France"
   ; "GF", "French Guiana"
   ; "PF", "French Polynesia"
-  ; "TF", "French Southern Territories"
+  ; "TF", "French Southern and Antarctic Lands"
   ; "GA", "Gabon"
   ; "GM", "Gambia"
   ; "GE", "Georgia"
@@ -232,7 +233,7 @@ let all =
   ; "TT", "Trinidad & Tobago"
   ; "TA", "Tristan da Cunha"
   ; "TN", "Tunisia"
-  ; "TR", "Turkey"
+  ; "TR", "Türkiye"
   ; "TM", "Turkmenistan"
   ; "TC", "Turks & Caicos Islands"
   ; "TV", "Tuvalu"
@@ -257,12 +258,18 @@ let all =
   ]
 ;;
 
+(* Names [all] no longer uses, for [of_name]: ask 0.2's answers hold names. *)
+let former = [ "TF", "French Southern Territories"; "TR", "Turkey" ]
 let other = "other"
 
-let names =
-  let table = Hashtbl.create (List.length all) in
-  List.iter (fun (_, name) -> Hashtbl.replace table name ()) all;
+let table pairs ~key ~value =
+  let table = Hashtbl.create (List.length pairs) in
+  List.iter (fun pair -> Hashtbl.replace table (key pair) (value pair)) pairs;
   table
 ;;
 
-let mem name = Hashtbl.mem names name
+let names = table all ~key:fst ~value:snd
+let codes = table (all @ former) ~key:snd ~value:fst
+let mem code = Hashtbl.mem names code
+let name code = Hashtbl.find_opt names code
+let of_name name = Hashtbl.find_opt codes name

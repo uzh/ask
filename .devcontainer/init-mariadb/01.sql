@@ -12,7 +12,7 @@ CREATE USER IF NOT EXISTS 'ask_migrator'@'%' IDENTIFIED BY 'migrator';
 
 GRANT SELECT ON `development`.* TO 'ask_reader'@'%';
 GRANT SELECT ON `ask_test`.* TO 'ask_reader'@'%';
--- Row grants only, like QLU's production `app` user.
+-- Row grants only, like a production user.
 GRANT SELECT, INSERT, UPDATE, DELETE ON `development`.* TO 'ask_writer'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `ask_test`.* TO 'ask_writer'@'%';
 GRANT ALL ON `development`.* TO 'ask_migrator'@'%';

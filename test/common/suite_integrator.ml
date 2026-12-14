@@ -51,7 +51,7 @@ let injected name = function
 ;;
 
 let labels (handler : Handler.t) =
-  List.map (fun (link : Handler.link) -> link.label) handler.links
+  List.map (fun (link : Handler.Link.t) -> link.label) handler.links
 ;;
 
 let check_labels name expected handler =
@@ -61,7 +61,7 @@ let check_labels name expected handler =
 let link_of name label (handler : Handler.t) =
   match
     List.find_opt
-      (fun (link : Handler.link) -> String.equal link.label label)
+      (fun (link : Handler.Link.t) -> String.equal link.label label)
       handler.links
   with
   | Some link -> link
@@ -84,17 +84,17 @@ let int_query sql =
   Caqti.Templater.direct T.(unit -->! int) sql |> Veins.Request.create ~needs:Setup.admin
 ;;
 
-(* The member label QLU uses, on every handler including the noise ones: a
+(* One member label on every handler including the noise ones: a
    lookup ignoring it is still caught by the member, and the other way
    round. *)
-let member_label = "qlu_attribute"
+let member_label = "user_attribute"
 
 (* The tables as [Cleanup.tables] names them, for the row deltas. *)
 let links_table = "ask_integration_questionnaire_mappings"
 let handlers_table = "ask_integration_service_mappings"
 
 let text_question ?(text = "Name") () =
-  Ask.Question.make ~text (Ask.Question.text_kind ())
+  Ask.Question.make ~text (Ask.Question.Kind.create_text ())
 ;;
 
 let file_question () =
@@ -313,7 +313,7 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
     Alcotest.(check (list template_id))
       "templates"
       [ template; template ]
-      (List.map (fun (link : Handler.link) -> link.template) h.links);
+      (List.map (fun (link : Handler.Link.t) -> link.template) h.links);
     let* found = Handlers.find (ctx ()) h.id in
     Alcotest.(check (option handler)) "find" (Some h) found;
     let* found = Handlers.find_by_member (ctx ()) owner ~member_label in
@@ -513,7 +513,7 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
     check_noise "link" noise
   ;;
 
-  (* QLU updated links by the wrong column; the noise handlers offset the
+  (* ask-integrator 0.2 updated links by the wrong column; the noise handlers offset the
      ids, so that would show. *)
   let test_relabel_with_offset_ids () =
     let* noise = noise () in
@@ -752,7 +752,7 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
     let* questionnaires = Handlers.questionnaires (ctx ()) h1 in
     Alcotest.(check (list (pair string questionnaire_id)))
       "a handler's questionnaires"
-      (List.map (fun (link : Handler.link) -> link.label, link.questionnaire) h1.links)
+      (List.map (fun (link : Handler.Link.t) -> link.label, link.questionnaire) h1.links)
       (List.map (fun (label, (q : Ask.Questionnaire.t)) -> label, q.id) questionnaires);
     let find_one member questionnaire_label =
       let+ found =
@@ -785,7 +785,7 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
     check_noise "questionnaires of members" noise
   ;;
 
-  (* QLU's participation list: first and last names of many members in one
+  (* A participant list: first and last names of many members in one
      statement. *)
   let test_text_answers () =
     let* noise = noise () in

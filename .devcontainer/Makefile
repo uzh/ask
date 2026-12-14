@@ -10,8 +10,8 @@ ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))..
 MARIADB_URL  ?= mariadb://admin:password@database-mariadb/ask_test
 POSTGRES_URL ?= postgresql://root:root@database-postgres/ask_test
 
-# One user per role (from init-*/01.sql). The writer has row grants only, like QLU's production
-# user, so statements QLU could not run fail here too. Unset roles connect as the owner.
+# One user per role (from init-*/01.sql). The writer has row grants only, like a production
+# user, so statements that would fail in production fail here too. Unset roles connect as the owner.
 MARIADB_READER_URL   ?= mariadb://ask_reader:reader@database-mariadb/ask_test
 MARIADB_WRITER_URL   ?= mariadb://ask_writer:writer@database-mariadb/ask_test
 MARIADB_MIGRATOR_URL ?= mariadb://ask_migrator:migrator@database-mariadb/ask_test

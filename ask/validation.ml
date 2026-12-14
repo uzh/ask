@@ -24,13 +24,13 @@ type planned =
 (* Compiled once per call and question (a call has at most one input per
    question). A regex that doesn't compile is legacy data: [Broken_definition],
    not an exception. *)
-let regex_matches regex value : (unit, Error.answer) result =
+let regex_matches regex value : (unit, Error.Answer.t) result =
   if String.equal regex ""
   then Ok ()
   else (
     match Regex.compile regex with
-    | Ok re -> if Regex.matches re value then Ok () else Error Error.Invalid_value
-    | Error (_ : string) -> Error Error.Broken_definition)
+    | Ok re -> if Regex.matches re value then Ok () else Error Error.Answer.Invalid_value
+    | Error (_ : string) -> Error Error.Answer.Broken_definition)
 ;;
 
 let is_digit = function
@@ -67,43 +67,45 @@ let is_date value =
   year_in_range year && Option.is_some (Ptime.of_date (year, number 5 2, number 8 2))
 ;;
 
-let check_value (kind : Question.kind) value : (unit, Error.answer) result =
+let check_value (kind : Question.Kind.t) value : (unit, Error.Answer.t) result =
   match kind with
   | Text { regex; _ } -> regex_matches regex value
   | Country { allow_other } ->
     if Country.mem value || (allow_other && String.equal value Country.other)
     then Ok ()
-    else Error Error.Unknown_country
-  | Select { options = [] } -> Error Error.Broken_definition
+    else Error Error.Answer.Unknown_country
+  | Select { options = [] } -> Error Error.Answer.Broken_definition
   | Select { options } ->
-    if List.exists (String.equal value) options then Ok () else Error Error.Not_an_option
+    if List.exists (String.equal value) options
+    then Ok ()
+    else Error Error.Answer.Not_an_option
   | Yes_no ->
     (match value with
      | "Yes" | "No" -> Ok ()
-     | _ -> Error Error.Not_yes_no)
-  | Year -> if is_year value then Ok () else Error Error.Invalid_year
-  | Date -> if is_date value then Ok () else Error Error.Invalid_date
-  | File _ -> Error Error.Wrong_kind
+     | _ -> Error Error.Answer.Not_yes_no)
+  | Year -> if is_year value then Ok () else Error Error.Answer.Invalid_year
+  | Date -> if is_date value then Ok () else Error Error.Answer.Invalid_date
+  | File _ -> Error Error.Answer.Wrong_kind
 ;;
 
 (* Kind first: any text for a file question is the wrong kind. *)
-let check_text (kind : Question.kind) value : (unit, Error.answer) result =
+let check_text (kind : Question.Kind.t) value : (unit, Error.Answer.t) result =
   match kind, Utf8.length value with
-  | File _, _ -> Error Error.Wrong_kind
-  | _, None -> Error Error.Invalid_encoding
+  | File _, _ -> Error Error.Answer.Wrong_kind
+  | _, None -> Error Error.Answer.Invalid_encoding
   | _, Some length when length > Limits.answer_text ->
-    Error (Error.Too_long { max = Limits.answer_text })
+    Error (Error.Answer.Too_long { max = Limits.answer_text })
   | _, Some _ -> check_value kind value
 ;;
 
 (* A file question's limits, or why it accepts no file. *)
-let file_limits (kind : Question.kind) : (string list * int, Error.answer) result =
+let file_limits (kind : Question.Kind.t) : (string list * int, Error.Answer.t) result =
   match kind with
   | File { mime_types; max_file_size_mb } ->
     if List.is_empty mime_types || max_file_size_mb < 1
-    then Error Error.Broken_definition
+    then Error Error.Answer.Broken_definition
     else Ok (mime_types, max_file_size_mb * Limits.bytes_per_mb)
-  | Text _ | Country _ | Select _ | Yes_no | Date | Year -> Error Error.Wrong_kind
+  | Text _ | Country _ | Select _ | Yes_no | Date | Year -> Error Error.Answer.Wrong_kind
 ;;
 
 let ( let* ) = Result.bind
@@ -112,21 +114,21 @@ let ( let* ) = Result.bind
    anything longer is rejected undecoded. *)
 let max_base64_length max_bytes = (4 * ((max_bytes + 2) / 3)) + 4
 
-let check_file kind ~filename ~base64 : (file, Error.answer) result =
+let check_file kind ~filename ~base64 : (file, Error.Answer.t) result =
   let* mime_types, max_bytes = file_limits kind in
   if String.length base64 > max_base64_length max_bytes
-  then Error (Error.File_too_large { max_bytes })
+  then Error (Error.Answer.File_too_large { max_bytes })
   else
     (* sihl-storage's decoder, so the host's storage decodes whatever ask
        accepts. *)
     let* bytes =
-      Base64.decode base64 |> Result.map_error (fun _ -> Error.Invalid_base64)
+      Base64.decode base64 |> Result.map_error (fun _ -> Error.Answer.Invalid_base64)
     in
     let size = String.length bytes in
     if size = 0
-    then Error Error.Empty_file
+    then Error Error.Answer.Empty_file
     else if size > max_bytes
-    then Error (Error.File_too_large { max_bytes })
+    then Error (Error.Answer.File_too_large { max_bytes })
     else (
       match Mime.sniff ~filename bytes with
       | Some mime when List.mem mime mime_types ->
@@ -135,29 +137,34 @@ let check_file kind ~filename ~base64 : (file, Error.answer) result =
           Sanitize.filename ~fallback:(Id.Storage.to_string storage_id) ~mime filename
         in
         Ok { storage_id; filename; size; mime; base64 }
-      | detected -> Error (Error.Mime_not_allowed { detected; allowed = mime_types }))
+      | detected ->
+        Error (Error.Answer.Mime_not_allowed { detected; allowed = mime_types }))
 ;;
 
 (* Rechecks against the definition reloaded under the lock. *)
-let check_uploaded kind file : (file, Error.answer) result =
+let check_uploaded kind file : (file, Error.Answer.t) result =
   let* mime_types, max_bytes = file_limits kind in
   if file.size > max_bytes
-  then Error (Error.File_too_large { max_bytes })
+  then Error (Error.Answer.File_too_large { max_bytes })
   else if not (List.mem file.mime mime_types)
-  then Error (Error.Mime_not_allowed { detected = Some file.mime; allowed = mime_types })
+  then
+    Error
+      (Error.Answer.Mime_not_allowed { detected = Some file.mime; allowed = mime_types })
   else Ok file
 ;;
 
 let is_blank = Utf8.is_blank
 
 (* [Ok None] means the input changes nothing. *)
-let decide (question : Question.t) current input : (change option, Error.answer) result =
+let decide (question : Question.t) current input : (change option, Error.Answer.t) result =
   match input with
   | Submitted (Text value) when is_blank value ->
-    if question.required && Option.is_none current then Error Error.Required else Ok None
+    if question.required && Option.is_none current
+    then Error Error.Answer.Required
+    else Ok None
   | Submitted Clear ->
     if question.required
-    then Error Error.Required
+    then Error Error.Answer.Required
     else Ok (Option.map (fun _ -> Remove) current)
   | Submitted (Text value) ->
     let* () = check_text question.kind value in
@@ -202,9 +209,9 @@ let changes ~required items inputs =
          match Id.Question.Map.find_opt question.id slots with
          | None ->
            if must_be_answered ~required question && Option.is_none current
-           then fail Error.Required
+           then fail Error.Answer.Required
            else planned, errors
-         | Some Repeated -> fail Error.Duplicate_answer
+         | Some Repeated -> fail Error.Answer.Duplicate_answer
          | Some (One input) ->
            (match decide question current input with
             | Ok None -> planned, errors
@@ -222,7 +229,7 @@ let changes ~required items inputs =
   let unknown =
     List.rev order
     |> List.filter (fun id -> not (Id.Question.Set.mem id known))
-    |> List.map (fun id -> id, Error.Unknown_question)
+    |> List.map (fun id -> id, Error.Answer.Unknown_question)
   in
   match List.rev_append errors unknown with
   | [] -> Ok (List.rev planned)

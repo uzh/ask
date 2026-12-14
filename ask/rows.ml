@@ -47,7 +47,7 @@ let kind
       ~mime_types
       ~options
       ~allow_other
-  : Question.kind
+  : Question.Kind.t
   =
   match type_name with
   | "text" -> Text { default; regex }
@@ -165,9 +165,9 @@ let header =
       [ T.int; T.int; T.int; questionnaire_id; template_id; T.string; T.option T.string ]
 ;;
 
-(* Rows copied from QLU may lack file metadata; the name then falls back to
+(* Rows copied from ask 0.2 lack file metadata; the name then falls back to
    the storage id. *)
-let file ~storage_id ~filename ~size ~mime : Answer.file =
+let file ~storage_id ~filename ~size ~mime : Answer.File.t =
   { storage_id
   ; filename = Option.value filename ~default:(Id.Storage.to_string storage_id)
   ; size
@@ -241,7 +241,7 @@ let locked =
 type file_owner =
   { questionnaire : Id.Questionnaire.t
   ; question : Id.Question.t
-  ; file : Answer.file
+  ; file : Answer.File.t
   }
 
 let file_owner =
@@ -289,7 +289,7 @@ let question_insert =
           ; help_text
           ; default
           ; regex
-          ; Question.type_name kind
+          ; Question.Kind.type_name kind
           ; max_file_size_mb
           ; mime_types
           ; options

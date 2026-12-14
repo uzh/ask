@@ -37,5 +37,5 @@ module Template : S
 module Question : S
 module Questionnaire : S
 
-(** A stored file; in QLU, the sihl storage handle's uuid. *)
+(** A stored file, by its id in the host's file store. *)
 module Storage : S

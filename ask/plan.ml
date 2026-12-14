@@ -43,7 +43,10 @@ let of_planned (loaded : Repo.loaded) (planned : Validation.planned list) =
          | None ->
            (* Can't happen (questions and mappings come from the same rows);
               reported, not raised. *)
-           writes, uploads, releases, (question.id, Error.Unknown_question) :: unmapped
+           ( writes
+           , uploads
+           , releases
+           , (question.id, Error.Answer.Unknown_question) :: unmapped )
          | Some mapping ->
            let uploads =
              match change with
@@ -70,7 +73,7 @@ let of_planned (loaded : Repo.loaded) (planned : Validation.planned list) =
 let make ~required (loaded : Repo.loaded) inputs =
   let items =
     List.map
-      (fun ({ question; answer } : Questionnaire.item) -> question, answer)
+      (fun ({ question; answer } : Questionnaire.Item.t) -> question, answer)
       loaded.questionnaire.items
   in
   match Validation.changes ~required items inputs with

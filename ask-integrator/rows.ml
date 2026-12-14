@@ -27,7 +27,7 @@ type handler_row =
   ; member_label : string
   ; created : Ptime.t
   ; updated : Ptime.t
-  ; link : Handler.link option
+  ; link : Handler.Link.t option
   }
 
 let handler_row =
@@ -40,7 +40,7 @@ let handler_row =
           , ( member_label
             , (created, (updated, (label, (questionnaire, (template, (linked, ())))))) )
           ) ) ->
-      let link : Handler.link option =
+      let link : Handler.Link.t option =
         match label, questionnaire, template, linked with
         | Some label, Some questionnaire, Some template, Some linked ->
           Some { label; questionnaire; template; linked }

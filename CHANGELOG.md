@@ -16,6 +16,7 @@ ask and ask-integrator are rewritten on [veins](https://github.com/uzh/veins) in
 - `Questionnaire.validate`, `changes` and `with_submitted`, to check inputs without writing and to show a rejected form again.
 - `Ask_integrator.Migration.shift_written_at`, to move both packages' migrations after a host's newer ones.
 - **Country questions may accept "other".** `Country { allow_other = true }` accepts `Ask.Country.other` besides the country names.
+- `Ask.Country.name` gives the name of a code, to display a country answer. `Ask.Country.of_name` gives the code of a name, including a name from before a rename ("Turkey"), to convert answers copied from 0.2.
 - `ask.opam` pins veins 0.3.1 through `pin-depends` (from `ask.opam.template`), so pinning ask pins veins too. `make deps` no longer pins veins itself.
 - The test suites check that the writer and migrator really connect as their own database users, and with `ASK_REQUIRE_DATABASES` they fail when a role URL is unset. Further tests cover the statement counts of `link` and of `find_or_create` in a transaction, the integrator's migration steps and tables, and typing cases for the integrator's ids and roles.
 
@@ -24,13 +25,14 @@ ask and ask-integrator are rewritten on [veins](https://github.com/uzh/veins) in
 - **New API.**
   - The host passes its veins pools and its file store: `Ask.Make (Db) (Storage)`, then `Ask_integrator.Make (Ask_service)`, which runs on the same pools as ask.
   - Ids are typed (`Ask.Id.Template.t`, `Ask.Id.Questionnaire.t`, …, `Ask_integrator.Id.Member.t`) instead of strings. A member id is parsed with `of_string` where it enters the program.
-  - Questions are records with a `kind`, not positional tuples.
+  - Questions are records with a `kind`, not positional tuples. A kind is a `Question.Kind.t`, made with its constructors or with `Kind.create_text`, `create_country`, `create_select` and `create_file`.
+  - Each named type is a module's `t`: `Error.Definition.t`, `Error.Answer.t` (with `Error.Answer.message`), `Answer.File.t`, `Questionnaire.Item.t`, `Questionnaire.Required.t`, `Service.File_owner.t`, `Service.Report.t` and the integrator's `Handler.Link.t`.
   - Operations return `result` values with typed errors (`Ask.Error.t`, `Ask_integrator.Error.t`) and raise no exception of their own. Database failures pass through as veins' exceptions.
   - Operations are grouped as `Templates`, `Questionnaires` and `Maintenance`, and take a veins context whose role must grant what they need.
   - `Answer_input` is what a caller submits (`Text`, `File { filename; base64 }`, `Clear`), `Answer` what is stored. A caller no longer declares a file's size or type.
   - `Questionnaires.answer` takes a questionnaire id and reloads the definitions itself, and a mandatory `~required` (`` `Listed ``, `` `Except_files `` or `` `All ``).
   - The integrator's bulk `update` is replaced by `link`, `relabel` and `unlink`. `find_or_create` replaces the host's own find-then-create.
-- **Migrations are values.** ask no longer registers its migrations: the host registers `Ask.Migration.all` and `Ask_integrator.Migration.all`, in that order. The namespaces are now `ask_202612111200` and `ask_integrator_202612111201` (they were `attributes` and `ask-integrator`; `attributes` collided with QLU's own migration).
+- **Migrations are values.** ask no longer registers its migrations: the host registers `Ask.Migration.all` and `Ask_integrator.Migration.all`, in that order. The namespaces are now `ask_202612111200` and `ask_integrator_202612111201` (they were `attributes` and `ask-integrator`; `attributes` could collide with a host's own migration).
 - **New schema.** The tables keep their names, but the columns, keys and types changed: `DATETIME(6)` timestamps, a unique answer per question, unique member keys, foreign keys with explicit actions, a `version` column in `ask_questionnaires` that every write of its answers increments (so that a writer can plan on a plain read, without the gap locks of a locking read), and the new table `ask_storage_ledger`. The steps use plain `CREATE TABLE`, without `IF NOT EXISTS`.
 - **No upgrade from 0.2.** There is no migration from ask 0.2, because no 0.2 deployment is known. 0.3.0's steps fail on a database that still has 0.2's `ask_*` tables. A 0.2 deployment needs a migration of its own that moves its tables aside and copies the data into the new ones.
 - **Regexes match the whole answer.** A text question's regex is anchored at both ends, and `.` matches newlines too. `""` and `".+"` still accept any answer that isn't blank.
@@ -41,11 +43,13 @@ ask and ask-integrator are rewritten on [veins](https://github.com/uzh/veins) in
 - **A replaced file gets a new storage id.** The old file stays until the replacement has committed, and is then deleted.
 - **Template labels are unique exactly**, compared as bytes after trimming, on both databases. On MariaDB they used to be unique case- and accent-insensitively.
 - **Deleting a template that still has questionnaires is refused** (`ON DELETE RESTRICT`). It used to delete the questionnaires and their answers.
-- **Every problem is reported at once.** `Invalid_answers` lists every invalid answer, and `Ask.Error.message` gives the text to show for each.
+- **Every problem is reported at once.** `Invalid_answers` lists every invalid answer, and `Ask.Error.Answer.message` gives the text to show for each.
 - **Lengths are counted in code points**, matching the `VARCHAR` columns, and text that is not valid UTF-8 is rejected.
 - **U+0000 is rejected** in every text (answers, labels, question texts, options, the integrator's labels) as an invalid encoding. PostgreSQL can't store it, and its driver would have cut the text there.
 - **Adding a question needs a new question id.** `Templates.add_question` refuses a question that is already stored.
 - **Select options can't start or end with white space** (`Error.Option_not_trimmed`). Stored options are read back trimmed, so such an option would never match the value a form submits.
+- **Country answers store the code** (`"CH"`), not the name (`"Switzerland"`). A country question rejects names, so a form submits the codes of `Ask.Country.all`. A copy of 0.2 data converts its country answers with `Ask.Country.of_name`.
+- **Two countries are renamed** to their CLDR 49 English names: TR "Turkey" is now "Türkiye", and TF "French Southern Territories" is now "French Southern and Antarctic Lands".
 - Tested on MariaDB 10.6 and PostgreSQL 18 and 19. The README no longer claims PostgreSQL 15, which nothing tests.
 - Test dependencies that the tests use directly are declared: `re` and `base64` for ask-integrator, and `ocamlfind` for both packages' compile-fail typing cases.
 - The devcontainer image builds on `ocaml/opam:debian-13-ocaml-5.5` (Debian 13, OCaml 5.5.2, opam 2.6). The opam volume is renamed to `opam-debian13-5.5.2-2.6`, so the first start builds a fresh opam root.

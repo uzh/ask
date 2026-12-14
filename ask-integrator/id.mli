@@ -4,8 +4,8 @@
     id grants nothing. Check ownership with [find_by_questionnaire] and
     [Handler.has_questionnaire]. *)
 
-(** Whoever the questionnaires belong to, for example QLU's user uuid. Parse
-    it with [of_string] where it enters the program. *)
+(** Whoever the questionnaires belong to, for example a user uuid of
+    the host. Parse it with [of_string] where it enters the program. *)
 module Member : Ask.Id.S
 
 (** A handler: one member's set of labelled questionnaires. *)

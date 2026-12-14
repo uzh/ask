@@ -1,25 +1,44 @@
 (** Questions and their kinds. *)
 
-type kind =
-  | Text of
-      { default : string option
-      ; regex : string
-        (** Must match the whole answer. [""] and [".+"] accept any non-blank
-            answer. *)
-      }
-  | Country of
-      { allow_other : bool
-        (** Also accept {!Country.other}, the "other" choice QLU's form offers. *)
-      }
-  | Select of { options : string list }
-  | Yes_no
-  | Date
-  | File of
-      { mime_types : string list (** Among {!Mime.supported}. *)
-      ; max_file_size_mb : int (** Decimal MB ({!Limits.bytes_per_mb}). *)
-      }
-  | Year
-[@@deriving eq, show]
+(** What a question asks for, and so which answers it accepts. *)
+module Kind : sig
+  type t =
+    | Text of
+        { default : string option
+        ; regex : string
+          (** Must match the whole answer. [""] and [".+"] accept any
+              non-blank answer. *)
+        }
+    | Country of (** The answer is a code of {!Country.all}. *)
+        { allow_other : bool
+          (** Also accept {!Country.other}, for a form's "other" choice. *)
+        }
+    | Select of { options : string list }
+    | Yes_no
+    | Date
+    | File of
+        { mime_types : string list (** Among {!Mime.supported}. *)
+        ; max_file_size_mb : int (** Decimal MB ({!Limits.bytes_per_mb}). *)
+        }
+    | Year
+  [@@deriving eq, show]
+
+  (** A [Text] kind. [regex] defaults to [".+"], any non-blank answer. *)
+  val create_text : ?default:string -> ?regex:string -> unit -> t
+
+  (** A [Country] kind. [allow_other] defaults to [false]. *)
+  val create_country : ?allow_other:bool -> unit -> t
+
+  (** [create_select options] is a [Select] kind. *)
+  val create_select : string list -> t
+
+  (** A [File] kind. *)
+  val create_file : mime_types:string list -> max_file_size_mb:int -> t
+
+  (** The stored type name: ["text"], ["country"], ["select"], ["y/n"],
+      ["date"], ["file"] or ["year"]. *)
+  val type_name : t -> string
+end
 
 type t =
   { id : Id.Question.t
@@ -27,9 +46,9 @@ type t =
   ; help_text : string option
   ; text : string
   ; required : bool
-    (** Stored per template mapping, as in QLU: a question may be required in
-        one template and optional in another. *)
-  ; kind : kind
+    (** Stored per template mapping, as in ask 0.2: a question may be
+        required in one template and optional in another. *)
+  ; kind : Kind.t
   }
 [@@deriving eq, show]
 
@@ -41,15 +60,8 @@ val make
   -> ?help_text:string
   -> ?required:bool
   -> text:string
-  -> kind
+  -> Kind.t
   -> t
-
-(** A [Text] kind. [regex] defaults to [".+"]. *)
-val text_kind : ?default:string -> ?regex:string -> unit -> kind
-
-(** The stored type name: ["text"], ["country"], ["select"], ["y/n"],
-    ["date"], ["file"] or ["year"]. *)
-val type_name : kind -> string
 
 (** The label, else the text. *)
 val display_label : t -> string
@@ -73,4 +85,4 @@ val with_required : bool -> t -> t
     - a file question has MIME types, each valid, supported and listed once,
       that fit {!Limits.options_joined} when joined, and a maximum size in
       [1 .. Limits.max_file_size_mb]. *)
-val check : t -> (unit, Error.definition list) result
+val check : t -> (unit, Error.Definition.t list) result

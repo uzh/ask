@@ -110,14 +110,18 @@ let cv = Ask.Id.Question.of_string_exn "c5514e5c-22b7-4b54-8260-88f94a36f712"
 
 let questions =
   Ask.Question.
-    [ 0, make ~id:firstname ~required:true ~text:"First name" (text_kind ())
-    ; 1, make ~id:lastname ~required:true ~text:"Last name" (text_kind ())
-    ; 2, make ~id:country ~text:"Country of residence" (Country { allow_other = true })
+    [ 0, make ~id:firstname ~required:true ~text:"First name" (Kind.create_text ())
+    ; 1, make ~id:lastname ~required:true ~text:"Last name" (Kind.create_text ())
+    ; ( 2
+      , make
+          ~id:country
+          ~text:"Country of residence"
+          (Kind.create_country ~allow_other:true ()) )
     ; ( 3
       , make
           ~id:cv
           ~text:"Your CV"
-          (File { mime_types = [ "application/pdf" ]; max_file_size_mb = 5 }) )
+          (Kind.create_file ~mime_types:[ "application/pdf" ] ~max_file_size_mb:5) )
     ]
 ;;
 
@@ -280,7 +284,7 @@ let percent_encode s =
   Buffer.contents buffer
 ;;
 
-let headers (file : Ask.Answer.file) =
+let headers (file : Ask.Answer.File.t) =
   [ "Content-Type", Option.value file.mime ~default:"application/octet-stream"
   ; "Content-Disposition", "attachment; filename*=UTF-8''" ^ percent_encode file.filename
   ; "X-Content-Type-Options", "nosniff"
@@ -308,7 +312,7 @@ Send `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`; th
 ## Error handling
 
 - **Domain errors** are `Error` values naming the ids involved. The integrator wraps ask's as `Ask_integrator.Error.Ask`.
-- **`Invalid_answers`** lists every problem as `(question id, Ask.Error.answer)`. `Ask.Error.message` gives an English text without ids or answer data. `Ask.Questionnaire.with_submitted` shows a rejected form again as filled in; `Ask.Questionnaire.validate` checks inputs without writing.
+- **`Invalid_answers`** lists every problem as `(question id, Ask.Error.Answer.t)`. `Ask.Error.Answer.message` gives an English text without ids or answer data. `Ask.Questionnaire.with_submitted` shows a rejected form again as filled in; `Ask.Questionnaire.validate` checks inputs without writing.
 - **`Conflict`**: the sweeper claimed an upload that was still running. Retry.
 - **Database failures** pass through as `Veins.Error.Failed` and `Veins.Error.Exn`; `Db.is_connection_error` tells an outage from a failed statement. Conflicts are found by probes before any write, so they don't abort the host's transaction. Races on keys the caller chose can still raise a unique violation; [ask/service.mli](ask/service.mli) and [ask-integrator/service.mli](ask-integrator/service.mli) list them.
 - **File store failures** pass through after ask has deleted the files it stored in that call.
@@ -327,7 +331,9 @@ let respond = function
 let message errors question =
   List.find_map
     (fun (id, error) ->
-       if Ask.Id.Question.equal id question then Some (Ask.Error.message error) else None)
+       if Ask.Id.Question.equal id question
+       then Some (Ask.Error.Answer.message error)
+       else None)
     errors
 ;;
 ```

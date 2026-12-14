@@ -1,23 +1,27 @@
-type item =
-  { question : Question.t
-  ; answer : Answer.t option
-  }
-[@@deriving eq, show]
+module Item = struct
+  type t =
+    { question : Question.t
+    ; answer : Answer.t option
+    }
+  [@@deriving eq, show]
+end
 
 type t =
   { id : Id.Questionnaire.t
   ; template_id : Id.Template.t
   ; label : string
   ; description : string option
-  ; items : item list
+  ; items : Item.t list
   }
 [@@deriving eq, show]
 
-type required =
-  [ `Listed
-  | `Except_files
-  | `All
-  ]
+module Required = struct
+  type t =
+    [ `Listed
+    | `Except_files
+    | `All
+    ]
+end
 
 let create ~id (template : Template.t) answers =
   let answers =
@@ -29,7 +33,7 @@ let create ~id (template : Template.t) answers =
   let items =
     List.map
       (fun (_, (question : Question.t)) ->
-         { question; answer = Id.Question.Map.find_opt question.id answers })
+         ({ question; answer = Id.Question.Map.find_opt question.id answers } : Item.t))
       template.questions
   in
   { id
@@ -41,17 +45,19 @@ let create ~id (template : Template.t) answers =
 ;;
 
 let find_item id questionnaire =
-  List.find_opt (fun item -> Id.Question.equal item.question.id id) questionnaire.items
+  List.find_opt
+    (fun (item : Item.t) -> Id.Question.equal item.question.id id)
+    questionnaire.items
 ;;
 
 let text id questionnaire =
-  Option.bind (find_item id questionnaire) (fun item ->
+  Option.bind (find_item id questionnaire) (fun (item : Item.t) ->
     Option.map Answer.text item.answer)
 ;;
 
 let missing_required ?(except_files = false) questionnaire =
   List.filter_map
-    (fun { question; answer } ->
+    (fun ({ question; answer } : Item.t) ->
        if
          question.required
          && Option.is_none answer
@@ -70,7 +76,7 @@ let with_submitted inputs questionnaire =
       Id.Question.Map.empty
       inputs
   in
-  let item ({ question; _ } as item) =
+  let item ({ question; _ } as item : Item.t) =
     match Id.Question.Map.find_opt question.id inputs with
     | Some (Answer_input.Text text) -> { item with answer = Some (Answer.Text text) }
     | Some Clear -> { item with answer = None }
@@ -81,7 +87,7 @@ let with_submitted inputs questionnaire =
 
 let changes ~required questionnaire inputs =
   let items =
-    List.map (fun { question; answer } -> question, answer) questionnaire.items
+    List.map (fun ({ question; answer } : Item.t) -> question, answer) questionnaire.items
   in
   let inputs = List.map (fun (id, input) -> id, Validation.Submitted input) inputs in
   match Validation.changes ~required items inputs with

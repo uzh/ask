@@ -40,7 +40,7 @@ let (_ : (unit, Ask.Error.t) result Lwt.t) =
     Ask_service.Questionnaires.answer_texts ctx ~required:`Listed questionnaire [])
 ;;
 
-let (_ : Ask.Service.report Lwt.t) =
+let (_ : Ask.Service.Report.t Lwt.t) =
   Ask_service.Maintenance.sweep (Db.label_ctx ~role:writer label) ()
 ;;
 

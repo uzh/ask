@@ -69,14 +69,18 @@ let cv = Ask.Id.Question.of_string_exn "c5514e5c-22b7-4b54-8260-88f94a36f712"
 
 let questions =
   Ask.Question.
-    [ 0, make ~id:firstname ~required:true ~text:"First name" (text_kind ())
-    ; 1, make ~id:lastname ~required:true ~text:"Last name" (text_kind ())
-    ; 2, make ~id:country ~text:"Country of residence" (Country { allow_other = true })
+    [ 0, make ~id:firstname ~required:true ~text:"First name" (Kind.create_text ())
+    ; 1, make ~id:lastname ~required:true ~text:"Last name" (Kind.create_text ())
+    ; ( 2
+      , make
+          ~id:country
+          ~text:"Country of residence"
+          (Kind.create_country ~allow_other:true ()) )
     ; ( 3
       , make
           ~id:cv
           ~text:"Your CV"
-          (File { mime_types = [ "application/pdf" ]; max_file_size_mb = 5 }) )
+          (Kind.create_file ~mime_types:[ "application/pdf" ] ~max_file_size_mb:5) )
     ]
 ;;
 
@@ -205,7 +209,7 @@ let percent_encode s =
   Buffer.contents buffer
 ;;
 
-let headers (file : Ask.Answer.file) =
+let headers (file : Ask.Answer.File.t) =
   [ "Content-Type", Option.value file.mime ~default:"application/octet-stream"
   ; "Content-Disposition", "attachment; filename*=UTF-8''" ^ percent_encode file.filename
   ; "X-Content-Type-Options", "nosniff"
@@ -243,7 +247,9 @@ let respond = function
 let message errors question =
   List.find_map
     (fun (id, error) ->
-       if Ask.Id.Question.equal id question then Some (Ask.Error.message error) else None)
+       if Ask.Id.Question.equal id question
+       then Some (Ask.Error.Answer.message error)
+       else None)
     errors
 ;;
 
@@ -339,7 +345,7 @@ let other_country_accepted () =
 ;;
 
 let download_headers () =
-  let file : Ask.Answer.file =
+  let file : Ask.Answer.File.t =
     { storage_id = Ask.Id.Storage.create ()
     ; filename = "Lebenslauf Zürich.pdf"
     ; size = Some 1234

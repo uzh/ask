@@ -46,23 +46,23 @@ let answer_texts () : (unit, Ask.Error.t) result Lwt.t =
 ;;
 
 (* The service's records are the same type in every application of [Make]. *)
-let same_file_owner (owner : Service.Questionnaires.file_owner)
-  : Other_service.Questionnaires.file_owner
+let same_file_owner (owner : Service.Questionnaires.File_owner.t)
+  : Other_service.Questionnaires.File_owner.t
   =
   owner
 ;;
 
-let same_report (report : Service.Maintenance.report) : Ask.Service.report = report
+let same_report (report : Service.Maintenance.Report.t) : Ask.Service.Report.t = report
 
 let file_owner () =
-  let file : Ask.Answer.file =
+  let file : Ask.Answer.File.t =
     { storage_id = Ask.Id.Storage.create ()
     ; filename = "cv.pdf"
     ; size = Some 3
     ; mime = Some "application/pdf"
     }
   in
-  let owner : Service.Questionnaires.file_owner =
+  let owner : Service.Questionnaires.File_owner.t =
     { questionnaire = Ask.Id.Questionnaire.create ()
     ; question = Ask.Id.Question.create ()
     ; file
@@ -71,15 +71,15 @@ let file_owner () =
   Alcotest.(check bool)
     "equal across applications"
     true
-    (Ask.Service.equal_file_owner owner (same_file_owner owner))
+    (Ask.Service.File_owner.equal owner (same_file_owner owner))
 ;;
 
 let report () =
-  let report : Service.Maintenance.report = { claimed = 1; deleted = 2; failed = 0 } in
+  let report : Service.Maintenance.Report.t = { claimed = 1; deleted = 2; failed = 0 } in
   Alcotest.(check string)
     "printed"
-    "{ Service.claimed = 1; deleted = 2; failed = 0 }"
-    (Service.Maintenance.show_report (same_report report))
+    "{ Service.Report.claimed = 1; deleted = 2; failed = 0 }"
+    (Service.Maintenance.Report.show (same_report report))
 ;;
 
 let compiled () =

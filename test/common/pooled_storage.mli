@@ -1,7 +1,7 @@
 (** A fake of the host's file store, for [Ask.Make].
 
     Files live in memory. [upload] and [delete] hold a connection of the
-    host's pool while they work, as sihl-storage does on QLU's pool: with a
+    host's pool while they work, as a database-backed store does: with a
     one-connection pool, ask deadlocks if it calls the storage while holding
     a connection itself. *)
 

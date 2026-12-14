@@ -41,4 +41,4 @@ val changes
   :  required:[ `Listed | `Except_files | `All ]
   -> (Question.t * Answer.t option) list
   -> (Id.Question.t * input) list
-  -> (planned list, (Id.Question.t * Error.answer) list) result
+  -> (planned list, (Id.Question.t * Error.Answer.t) list) result

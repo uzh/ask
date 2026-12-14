@@ -31,9 +31,10 @@ type question =
 (** The 14 question columns of [Sql.load] and [Sql.template_find]; [None]
     for the row of a template without questions.
 
-    NULLs read as in QLU: no type is text, no regex [.+], no [required] or
-    [allow_other] false. No options or MIME types is an empty list, which no
-    answer satisfies; no maximum file size is 0, which refuses every upload.
+    NULLs read as the column defaults: no type is text, no regex [.+], no
+    [required] or [allow_other] false. No options or MIME types is an empty
+    list, which no answer satisfies; no maximum file size is 0, which refuses
+    every upload.
     Options and MIME types are split on commas, pieces trimmed and empty ones
     dropped. A type the CHECK constraint should have refused reads as text,
     with a warning. *)
@@ -85,7 +86,7 @@ val locked : locked Caqti.Template.Row_type.t
 type file_owner =
   { questionnaire : Id.Questionnaire.t
   ; question : Id.Question.t
-  ; file : Answer.file
+  ; file : Answer.File.t
   }
 
 val file_owner : file_owner Caqti.Template.Row_type.t

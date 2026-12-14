@@ -7,7 +7,7 @@ let raw_id = "6f1c5e5e-9d5b-4bb4-9a2a-1f0c7e2d3a4b"
 let question_id = Alcotest.testable Id.Question.pp Id.Question.equal
 
 let definitions =
-  Alcotest.(result unit (list (testable Error.pp_definition Error.equal_definition)))
+  Alcotest.(result unit (list (testable Error.Definition.pp Error.Definition.equal)))
 ;;
 
 let ids =
@@ -88,7 +88,7 @@ let ids =
 
 let questions =
   let open Alcotest in
-  let text = Question.make ~text:"First name" (Question.text_kind ()) in
+  let text = Question.make ~text:"First name" (Question.Kind.create_text ()) in
   [ test_case "make_defaults" `Quick (fun () ->
       check bool "optional" false text.required;
       check (option string) "label" None text.label;
@@ -97,24 +97,46 @@ let questions =
         bool
         "fresh ids"
         false
-        (Id.Question.equal text.id (Question.make ~text:"x" Question.Year).id))
+        (Id.Question.equal text.id (Question.make ~text:"x" Question.Kind.Year).id))
   ; test_case "make_with_id" `Quick (fun () ->
       let id = Id.Question.of_string_exn raw_id in
-      check question_id "id" id (Question.make ~id ~text:"x" Question.Date).id)
-  ; test_case "text_kind_defaults" `Quick (fun () ->
+      check question_id "id" id (Question.make ~id ~text:"x" Question.Kind.Date).id)
+  ; test_case "create_text_defaults" `Quick (fun () ->
       check
-        (testable Question.pp_kind Question.equal_kind)
+        (testable Question.Kind.pp Question.Kind.equal)
         "kind"
-        (Question.Text { default = None; regex = ".+" })
-        (Question.text_kind ()))
+        (Question.Kind.Text { default = None; regex = ".+" })
+        (Question.Kind.create_text ()))
+  ; test_case "create_others" `Quick (fun () ->
+      let kind = testable Question.Kind.pp Question.Kind.equal in
+      check
+        kind
+        "country"
+        (Question.Kind.Country { allow_other = false })
+        (Question.Kind.create_country ());
+      check
+        kind
+        "country with other"
+        (Question.Kind.Country { allow_other = true })
+        (Question.Kind.create_country ~allow_other:true ());
+      check
+        kind
+        "select"
+        (Question.Kind.Select { options = [ "a"; "b" ] })
+        (Question.Kind.create_select [ "a"; "b" ]);
+      check
+        kind
+        "file"
+        (Question.Kind.File { mime_types = [ "image/png" ]; max_file_size_mb = 2 })
+        (Question.Kind.create_file ~mime_types:[ "image/png" ] ~max_file_size_mb:2))
   ; test_case "type_name" `Quick (fun () ->
       check
         (list string)
         "names"
         [ "text"; "country"; "select"; "y/n"; "date"; "file"; "year" ]
         (List.map
-           Question.type_name
-           [ Question.text_kind ()
+           Question.Kind.type_name
+           [ Question.Kind.create_text ()
            ; Country { allow_other = true }
            ; Select { options = [ "a" ] }
            ; Yes_no
@@ -129,7 +151,7 @@ let questions =
         "label"
         "Name"
         (Question.display_label
-           (Question.make ~label:"Name" ~text:"First name" Question.Year)))
+           (Question.make ~label:"Name" ~text:"First name" Question.Kind.Year)))
   ; test_case "is_file" `Quick (fun () ->
       check bool "text" false (Question.is_file text);
       check
@@ -160,15 +182,15 @@ let question_checks =
   let open Alcotest in
   let pdf = "application/pdf" in
   let file ?(mime_types = [ pdf ]) ?(max_file_size_mb = 1) () =
-    Question.File { mime_types; max_file_size_mb }
+    Question.Kind.File { mime_types; max_file_size_mb }
   in
-  let select options = Question.Select { options } in
+  let select options = Question.Kind.Select { options } in
   [ test_case "valid_kinds" `Quick (fun () ->
       List.iter
         (fun kind -> check_question kind (Ok ()))
-        [ Question.text_kind ()
-        ; Question.text_kind ~regex:"" ~default:"x" ()
-        ; Question.text_kind ~regex:"[0-9]{4}" ()
+        [ Question.Kind.create_text ()
+        ; Question.Kind.create_text ~regex:"" ~default:"x" ()
+        ; Question.Kind.create_text ~regex:"[0-9]{4}" ()
         ; Country { allow_other = false }
         ; select [ "a"; "b c" ]
         ; Yes_no
@@ -181,67 +203,67 @@ let question_checks =
         definitions
         "blank"
         (Error [ Empty "text" ])
-        (Question.check (Question.make ~text:"  " Question.Year)))
+        (Question.check (Question.make ~text:"  " Question.Kind.Year)))
   ; test_case "too_long_text" `Quick (fun () ->
       check
         definitions
         "512"
         (Ok ())
-        (Question.check (Question.make ~text:(repeat 512 e_acute) Question.Year));
+        (Question.check (Question.make ~text:(repeat 512 e_acute) Question.Kind.Year));
       check
         definitions
         "513"
         (Error [ Too_long { field = "text"; max = 512 } ])
-        (Question.check (Question.make ~text:(repeat 513 "a") Question.Year)))
+        (Question.check (Question.make ~text:(repeat 513 "a") Question.Kind.Year)))
   ; test_case "too_long_label" `Quick (fun () ->
-      check_question ~label:(repeat 255 e_acute) Question.Year (Ok ());
+      check_question ~label:(repeat 255 e_acute) Question.Kind.Year (Ok ());
       check_question
         ~label:(repeat 256 "a")
-        Question.Year
+        Question.Kind.Year
         (Error [ Too_long { field = "label"; max = 255 } ]))
   ; test_case "too_long_help_text" `Quick (fun () ->
       check_question
         ~help_text:(repeat 513 "a")
-        Question.Year
+        Question.Kind.Year
         (Error [ Too_long { field = "help_text"; max = 512 } ]))
   ; test_case "too_long_default" `Quick (fun () ->
       check_question
-        (Question.text_kind ~default:(repeat 513 "a") ())
+        (Question.Kind.create_text ~default:(repeat 513 "a") ())
         (Error [ Too_long { field = "default"; max = 512 } ]))
   ; test_case "too_long_regex" `Quick (fun () ->
       check_question
-        (Question.text_kind ~regex:(repeat 256 "a") ())
+        (Question.Kind.create_text ~regex:(repeat 256 "a") ())
         (Error [ Too_long { field = "regex"; max = 255 } ]))
   ; test_case "invalid_utf8_text" `Quick (fun () ->
       check
         definitions
         "text"
         (Error [ Invalid_encoding "text" ])
-        (Question.check (Question.make ~text:"\xff" Question.Year)))
+        (Question.check (Question.make ~text:"\xff" Question.Kind.Year)))
   ; test_case "invalid_utf8_label" `Quick (fun () ->
-      check_question ~label:"\xc3" Question.Year (Error [ Invalid_encoding "label" ]))
+      check_question ~label:"\xc3" Question.Kind.Year (Error [ Invalid_encoding "label" ]))
   ; test_case "invalid_regex" `Quick (fun () ->
       check_question
-        (Question.text_kind ~regex:"(" ())
+        (Question.Kind.create_text ~regex:"(" ())
         (Error [ Invalid_regex { regex = "("; reason = "syntax" } ]))
   ; test_case "nul_text" `Quick (fun () ->
       check
         definitions
         "text"
         (Error [ Invalid_encoding "text" ])
-        (Question.check (Question.make ~text:"Text\000" Question.Year)))
+        (Question.check (Question.make ~text:"Text\000" Question.Kind.Year)))
   ; test_case "regex_non_ascii_range" `Quick (fun () ->
       let regex = "[\xc3\xa0-\xc3\xbf]" in
       check_question
-        (Question.text_kind ~regex ())
+        (Question.Kind.create_text ~regex ())
         (Error [ Invalid_regex { regex; reason = "range with a non-ASCII endpoint" } ]))
   ; test_case "regex_range_to_non_ascii" `Quick (fun () ->
       let regex = "[a-\xc3\xa4]" in
       check_question
-        (Question.text_kind ~regex ())
+        (Question.Kind.create_text ~regex ())
         (Error [ Invalid_regex { regex; reason = "range with a non-ASCII endpoint" } ]))
   ; test_case "regex_ascii_range_and_non_ascii" `Quick (fun () ->
-      check_question (Question.text_kind ~regex:"[a-z\xc3\xa4-]+" ()) (Ok ()))
+      check_question (Question.Kind.create_text ~regex:"[a-z\xc3\xa4-]+" ()) (Ok ()))
   ; test_case "regex_named_characters_limit" `Quick (fun () ->
       let named n =
         let buffer = Buffer.create (2 * n) in
@@ -250,10 +272,10 @@ let question_checks =
         done;
         "[" ^ Buffer.contents buffer ^ "]"
       in
-      check_question (Question.text_kind ~regex:(named 61) ()) (Ok ());
+      check_question (Question.Kind.create_text ~regex:(named 61) ()) (Ok ());
       let regex = named 62 in
       check_question
-        (Question.text_kind ~regex ())
+        (Question.Kind.create_text ~regex ())
         (Error
            [ Invalid_regex { regex; reason = "too many distinct non-ASCII characters" } ]))
   ; test_case "no_options" `Quick (fun () ->
@@ -312,8 +334,8 @@ let question_checks =
 
 let template_and_questionnaire =
   let open Alcotest in
-  let first = Question.make ~required:true ~text:"First" (Question.text_kind ()) in
-  let second = Question.make ~text:"Second" Question.Year in
+  let first = Question.make ~required:true ~text:"First" (Question.Kind.create_text ()) in
+  let second = Question.make ~text:"Second" Question.Kind.Year in
   let file =
     Question.make
       ~required:true
@@ -340,7 +362,7 @@ let template_and_questionnaire =
   in
   let ids questionnaire =
     List.map
-      (fun (item : Questionnaire.item) -> item.question.id)
+      (fun (item : Questionnaire.Item.t) -> item.question.id)
       questionnaire.Questionnaire.items
   in
   [ test_case "template_sorted_by_order" `Quick (fun () ->
@@ -461,15 +483,37 @@ let answers =
 let countries =
   let open Alcotest in
   [ test_case "mem" `Quick (fun () ->
-      check bool "Switzerland" true (Country.mem "Switzerland");
-      check bool "unicode name" true (Country.mem "\xc3\x85land Islands");
-      check bool "code" false (Country.mem "CH");
+      check bool "code" true (Country.mem "CH");
+      check bool "extra CLDR code" true (Country.mem "XK");
+      check bool "lowercase code" false (Country.mem "ch");
+      check bool "name" false (Country.mem "Switzerland");
       check bool "other" false (Country.mem Country.other))
-  ; test_case "other" `Quick (fun () -> check string "QLU's value" "other" Country.other)
-  ; test_case "qlu_list" `Quick (fun () ->
+  ; test_case "other" `Quick (fun () -> check string "value" "other" Country.other)
+  ; test_case "list" `Quick (fun () ->
       check int "entries" 253 (List.length Country.all);
       check (pair string string) "first" ("AF", "Afghanistan") (List.hd Country.all);
-      List.iter (fun (_, name) -> check bool name true (Country.mem name)) Country.all)
+      List.iter
+        (fun (code, name) ->
+           check bool code true (Country.mem code);
+           check (option string) code (Some name) (Country.name code);
+           check (option string) name (Some code) (Country.of_name name))
+        Country.all)
+  ; test_case "name" `Quick (fun () ->
+      check (option string) "renamed" (Some "T\xc3\xbcrkiye") (Country.name "TR");
+      check (option string) "unicode" (Some "\xc3\x85land Islands") (Country.name "AX");
+      check (option string) "unknown" None (Country.name "ZZ");
+      check (option string) "a name" None (Country.name "Switzerland"))
+  ; test_case "of_name" `Quick (fun () ->
+      check (option string) "current" (Some "CH") (Country.of_name "Switzerland");
+      check (option string) "former TR" (Some "TR") (Country.of_name "Turkey");
+      check
+        (option string)
+        "former TF"
+        (Some "TF")
+        (Country.of_name "French Southern Territories");
+      check (option string) "case matters" None (Country.of_name "switzerland");
+      check (option string) "a code" None (Country.of_name "CH");
+      check (option string) "other" None (Country.of_name Country.other))
   ]
 ;;
 
@@ -481,8 +525,8 @@ let needs =
   ]
 ;;
 
-(* Every answer error, with QLU's text where QLU had one. *)
-let all_messages : (Error.answer * string) list =
+(* Every answer error, with ask 0.2's text where 0.2 had one. *)
+let all_messages : (Error.Answer.t * string) list =
   [ Required, "Required"
   ; Invalid_value, "Invalid value provided"
   ; Invalid_encoding, "Invalid value provided"
@@ -523,18 +567,18 @@ let contains_uuid s =
 
 let messages =
   let open Alcotest in
-  [ test_case "qlu_texts" `Quick (fun () ->
+  [ test_case "texts_of_0_2" `Quick (fun () ->
       List.iter
         (fun (error, expected) ->
-           check string (Error.show_answer error) expected (Error.message error))
+           check string (Error.Answer.show error) expected (Error.Answer.message error))
         all_messages)
   ; test_case "messages_have_no_uuid" `Quick (fun () ->
       check bool "detector works" true (contains_uuid ("x" ^ raw_id ^ "y"));
       List.iter
         (fun (error, _) ->
-           let message = Error.message error in
+           let message = Error.Answer.message error in
            check bool message false (contains_uuid message);
-           (* QLU's old encoding was "<uuid>,<message>". *)
+           (* ask 0.2's encoding was "<uuid>,<message>". *)
            check bool message false (String.contains message ','))
         all_messages)
   ]
@@ -543,7 +587,7 @@ let messages =
 let limits =
   let open Alcotest in
   [ test_case "year_range" `Quick (fun () ->
-      check (pair int int) "QLU's range" (1000, 2999) (Limits.year_min, Limits.year_max))
+      check (pair int int) "0.2's range" (1000, 2999) (Limits.year_min, Limits.year_max))
   ; test_case "columns" `Quick (fun () ->
       check
         (list int)

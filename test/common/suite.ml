@@ -58,10 +58,10 @@ let contains ~sub s =
 (* {1 Fixtures} *)
 
 let text_question ?required ?(text = "Name") () =
-  Ask.Question.make ?required ~text (Ask.Question.text_kind ())
+  Ask.Question.make ?required ~text (Ask.Question.Kind.create_text ())
 ;;
 
-let file_kind : Ask.Question.kind =
+let file_kind : Ask.Question.Kind.t =
   File { mime_types = [ "application/pdf"; "image/png" ]; max_file_size_mb = 1 }
 ;;
 
@@ -610,7 +610,7 @@ module Make (D : DIALECT) = struct
           ~label:"Grüezi"
           ~help_text:"Hilfe ✓"
           ~text:"Text 😀"
-          (Ask.Question.text_kind ~default:"Vorgabe" ())
+          (Ask.Question.Kind.create_text ~default:"Vorgabe" ())
       ; Ask.Question.make ~required:true ~text:"Country" (Country { allow_other = true })
       ; Ask.Question.make
           ~text:"Select"
@@ -619,7 +619,7 @@ module Make (D : DIALECT) = struct
       ; Ask.Question.make ~text:"Date" Date
       ; Ask.Question.make ~text:"Year" Year
       ; Ask.Question.make ~required:true ~text:"File" file_kind
-      ; Ask.Question.make ~text:"Anything" (Ask.Question.text_kind ~regex:"" ())
+      ; Ask.Question.make ~text:"Anything" (Ask.Question.Kind.create_text ~regex:"" ())
       ]
     in
     let* template_id = template ~label:"Every kind" questions in
@@ -657,7 +657,7 @@ module Make (D : DIALECT) = struct
     List.iter2
       (fun (q : Ask.Question.t) text ->
          Alcotest.(check (option answer_value))
-           (Ask.Question.type_name q.kind)
+           (Ask.Question.Kind.type_name q.kind)
            (Some (Text text))
            (Option.bind (Ask.Questionnaire.find_item q.id questionnaire) (fun item ->
               item.answer)))
@@ -682,8 +682,8 @@ module Make (D : DIALECT) = struct
       Alcotest.(check bool) "question" true (Ask.Id.Question.equal file.id owner.question)
   ;;
 
-  (* QLU's test_nulls: columns the migration leaves nullable read as QLU
-     reads them. *)
+  (* Columns the migration leaves nullable (as ask 0.2 did) read as their
+     defaults. *)
   let test_nullable_question_columns () =
     let questions =
       [ Ask.Question.make
@@ -691,7 +691,7 @@ module Make (D : DIALECT) = struct
           ~label:"Label"
           ~help_text:"Help"
           ~text:"First"
-          (Ask.Question.text_kind ~default:"Default" ~regex:"^x$" ())
+          (Ask.Question.Kind.create_text ~default:"Default" ~regex:"^x$" ())
       ; Ask.Question.make ~text:"Second" (Select { options = [ "a"; "b" ] })
       ; Ask.Question.make ~text:"Third" Year
       ]
@@ -713,7 +713,7 @@ module Make (D : DIALECT) = struct
     in
     let* questionnaire = find id in
     List.iter2
-      (fun (expected : Ask.Question.t) (item : Ask.Questionnaire.item) ->
+      (fun (expected : Ask.Question.t) (item : Ask.Questionnaire.Item.t) ->
          Alcotest.check
            question
            expected.text
@@ -755,7 +755,7 @@ module Make (D : DIALECT) = struct
       "options"
       [ { q with kind = Select { options = [ "a"; "b" ] } } ]
       (List.map
-         (fun (item : Ask.Questionnaire.item) -> item.question)
+         (fun (item : Ask.Questionnaire.Item.t) -> item.question)
          questionnaire.items);
     let* answered = answer id [ q.id, Text "b" ] in
     check_ok "an option" answered;
@@ -922,7 +922,7 @@ module Make (D : DIALECT) = struct
     check_error "the file is missing" (invalid_answers [ file.id, Required ]) answered;
     let* () = check_rows "nothing written" "ask_answers" 0 in
     let+ answered = answer ~required:`Except_files id [ text.id, Text "Ada" ] in
-    check_ok "QLU's form" answered
+    check_ok "files exempt" answered
   ;;
 
   let test_add_same_question_twice () =
@@ -1367,8 +1367,8 @@ module Make (D : DIALECT) = struct
     let* report = Service.Maintenance.sweep (ctx ()) () in
     Alcotest.(check string)
       "report"
-      (Service.Maintenance.show_report { claimed = 0; deleted = 1; failed = 0 })
-      (Service.Maintenance.show_report report);
+      (Service.Maintenance.Report.show { claimed = 0; deleted = 1; failed = 0 })
+      (Service.Maintenance.Report.show report);
     check_objects "swept" [ replacement.storage_id ];
     check_ledger "empty" []
   ;;
@@ -1397,8 +1397,8 @@ module Make (D : DIALECT) = struct
     let* report = Service.Maintenance.sweep (ctx ()) () in
     Alcotest.(check string)
       "report"
-      (Service.Maintenance.show_report { claimed = 1; deleted = 1; failed = 0 })
-      (Service.Maintenance.show_report report);
+      (Service.Maintenance.Report.show { claimed = 1; deleted = 1; failed = 0 })
+      (Service.Maintenance.Report.show report);
     check_objects "the stale file is deleted, the fresh one kept" [ fresh ];
     check_ledger "the fresh one stays pending" [ fresh, "pending" ]
   ;;
@@ -1450,7 +1450,7 @@ module Make (D : DIALECT) = struct
   ;;
 
   let test_delete_in_committed_transaction () =
-    let* id, (_ : Ask.Answer.file) = answered_file () in
+    let* id, (_ : Ask.Answer.File.t) = answered_file () in
     let* () =
       Db.transaction_ctx ~role:Setup.writer Setup.label (fun tx ->
         Service.Questionnaires.delete tx [ id ])

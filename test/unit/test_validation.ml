@@ -34,7 +34,7 @@ let png = "image/png"
 let docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 let file_kind ?(mime_types = [ pdf; png ]) ?(max_file_size_mb = 1) () =
-  Question.File { mime_types; max_file_size_mb }
+  Question.Kind.File { mime_types; max_file_size_mb }
 ;;
 
 let question ?(required = false) kind = Question.make ~required ~text:"Question" kind
@@ -109,12 +109,12 @@ let check_outcome name expected actual = Alcotest.check outcome name expected ac
 
 (* Every kind of question, with a value it accepts and a stored answer. *)
 let kinds =
-  [ "text", Question.text_kind (), Answer.Text "stored"
-  ; "country", Question.Country { allow_other = false }, Answer.Text "Switzerland"
-  ; "select", Question.Select { options = [ "a"; "b" ] }, Answer.Text "a"
-  ; "yes_no", Question.Yes_no, Answer.Text "Yes"
-  ; "date", Question.Date, Answer.Text "1990-11-25"
-  ; "year", Question.Year, Answer.Text "1999"
+  [ "text", Question.Kind.create_text (), Answer.Text "stored"
+  ; "country", Question.Kind.Country { allow_other = false }, Answer.Text "CH"
+  ; "select", Question.Kind.Select { options = [ "a"; "b" ] }, Answer.Text "a"
+  ; "yes_no", Question.Kind.Yes_no, Answer.Text "Yes"
+  ; "date", Question.Kind.Date, Answer.Text "1990-11-25"
+  ; "year", Question.Kind.Year, Answer.Text "1999"
   ; "file", file_kind (), stored_file
   ]
 ;;
@@ -126,7 +126,7 @@ let matching =
       let raw = "6f1c5e5e-9d5b-4bb4-9a2a-1f0c7e2d3a4b" in
       let id = Id.Question.of_string_exn (String.concat "" [ raw ]) in
       let question =
-        Question.make ~id ~label:"Label" ~text:"Text" (Question.text_kind ())
+        Question.make ~id ~label:"Label" ~text:"Text" (Question.Kind.create_text ())
       in
       let input_id = Id.Question.of_string_exn (String.uppercase_ascii raw) in
       check_outcome
@@ -137,7 +137,7 @@ let matching =
            (questionnaire [ question, None ])
            [ input_id, text "value" ]))
   ; test_case "duplicate_answer" `Quick (fun () ->
-      let question = question (Question.text_kind ()) in
+      let question = question (Question.Kind.create_text ()) in
       check_outcome
         "duplicate"
         (rejected question Duplicate_answer)
@@ -146,7 +146,7 @@ let matching =
            (questionnaire [ question, None ])
            [ question.id, text "a"; question.id, text "b" ]))
   ; test_case "unknown_question" `Quick (fun () ->
-      let question = question (Question.text_kind ()) in
+      let question = question (Question.Kind.create_text ()) in
       let unknown = Id.Question.create () in
       check_outcome
         "unknown"
@@ -156,10 +156,10 @@ let matching =
            (questionnaire [ question, None ])
            [ unknown, text "a" ]))
   ; test_case "all_errors_reported" `Quick (fun () ->
-      let first = question Question.Year in
-      let second = question ~required:true (Question.text_kind ()) in
-      let third = question (Question.Select { options = [ "a" ] }) in
-      let fourth = question Question.Yes_no in
+      let first = question Question.Kind.Year in
+      let second = question ~required:true (Question.Kind.create_text ()) in
+      let third = question (Question.Kind.Select { options = [ "a" ] }) in
+      let fourth = question Question.Kind.Yes_no in
       let unknown_a = Id.Question.create () in
       let unknown_b = Id.Question.create () in
       check_outcome
@@ -182,8 +182,8 @@ let matching =
            ; first.id, text "abcd"
            ]))
   ; test_case "inputs_listed_in_any_order" `Quick (fun () ->
-      let first = question (Question.text_kind ()) in
-      let second = question Question.Yes_no in
+      let first = question (Question.Kind.create_text ()) in
+      let second = question Question.Kind.Yes_no in
       check_outcome
         "changes in question order"
         (Ok [ first.id, `Write; second.id, `Write ])
@@ -259,7 +259,7 @@ let wrong_kind =
   List.filter_map
     (fun (name, kind, _) ->
        match kind with
-       | Question.File _ -> None
+       | Question.Kind.File _ -> None
        | _ ->
          Some
            (test_case ("file_for_" ^ name) `Quick (fun () ->
@@ -308,7 +308,7 @@ let text_answers =
     text_kinds
   @ [ test_case "length_in_code_points" `Quick (fun () ->
         (* 5000 two-byte characters are 10000 bytes and still fit VARCHAR(5000). *)
-        let question = question (Question.text_kind ()) in
+        let question = question (Question.Kind.create_text ()) in
         let at_limit = String.concat "" (List.init 5000 (fun _ -> "\xc3\xa9")) in
         check_outcome
           "5000 code points"
@@ -319,7 +319,7 @@ let text_answers =
           (rejected question (Too_long { max = 5000 }))
           (single question (text (at_limit ^ "e"))))
     ; test_case "four_byte_emoji" `Quick (fun () ->
-        let question = question (Question.text_kind ()) in
+        let question = question (Question.Kind.create_text ()) in
         check_outcome
           "emoji"
           (written question)
@@ -330,11 +330,11 @@ let text_answers =
 let regexes =
   let open Alcotest in
   let accepts regex value () =
-    let question = question (Question.text_kind ~regex ()) in
+    let question = question (Question.Kind.create_text ~regex ()) in
     check_outcome value (written question) (single question (text value))
   in
   let rejects regex value () =
-    let question = question (Question.text_kind ~regex ()) in
+    let question = question (Question.Kind.create_text ~regex ()) in
     check_outcome value (rejected question Invalid_value) (single question (text value))
   in
   [ test_case "empty_regex_accepts_anything" `Quick (accepts "" " anything\n at all ")
@@ -379,7 +379,7 @@ let regexes =
   ; test_case "hyphen_member" `Quick (accepts "[\xc3\xa4-]+" "\xc3\xa4-")
   ; test_case "leading_bracket_member" `Quick (accepts "[]\xc3\xa4]+" "]\xc3\xa4")
   ; test_case "broken_stored_regex_no_raise" `Quick (fun () ->
-      let question = question (Question.text_kind ~regex:"(" ()) in
+      let question = question (Question.Kind.create_text ~regex:"(" ()) in
       check_outcome
         "broken"
         (rejected question Broken_definition)
@@ -399,17 +399,19 @@ let values =
       let question = question kind in
       check_outcome value (rejected question error) (single question (text value)))
   in
-  let country = Question.Country { allow_other = false } in
-  let country_other = Question.Country { allow_other = true } in
-  let select = Question.Select { options = [ "a"; "b c" ] } in
-  [ accepts "country" country "Switzerland"
-  ; accepts "country" country "\xc3\x85land Islands"
+  let country = Question.Kind.Country { allow_other = false } in
+  let country_other = Question.Kind.Country { allow_other = true } in
+  let select = Question.Kind.Select { options = [ "a"; "b c" ] } in
+  [ accepts "country" country "CH"
+  ; accepts "country" country "XK"
+  ; rejects "country_name" country Unknown_country "Switzerland"
+  ; rejects "country_name" country Unknown_country "T\xc3\xbcrkiye"
   ; rejects "country" country Unknown_country "Narnia"
-  ; rejects "country" country Unknown_country "switzerland"
-  ; rejects "country" country Unknown_country "CH"
+  ; rejects "country" country Unknown_country "ch"
+  ; rejects "country" country Unknown_country "CHE"
   ; rejects "country_without_other" country Unknown_country "other"
   ; accepts "country_with_other" country_other "other"
-  ; accepts "country_with_other" country_other "Switzerland"
+  ; accepts "country_with_other" country_other "CH"
   ; rejects "country_with_other" country_other Unknown_country "Other"
   ; accepts "select" select "a"
   ; accepts "select" select "b c"
@@ -418,37 +420,37 @@ let values =
   ; rejects "select" select Not_an_option " a"
   ; rejects
       "select_without_options"
-      (Question.Select { options = [] })
+      (Question.Kind.Select { options = [] })
       Broken_definition
       "a"
-  ; accepts "yes_no" Question.Yes_no "Yes"
-  ; accepts "yes_no" Question.Yes_no "No"
-  ; rejects "yes_no" Question.Yes_no Not_yes_no "yes"
-  ; rejects "yes_no" Question.Yes_no Not_yes_no "Yes "
-  ; accepts "year" Question.Year "1000"
-  ; accepts "year" Question.Year "1999"
-  ; accepts "year" Question.Year "2999"
-  ; rejects "year" Question.Year Invalid_year "0999"
-  ; rejects "year" Question.Year Invalid_year "3000"
-  ; rejects "year" Question.Year Invalid_year "999"
-  ; rejects "year" Question.Year Invalid_year "19999"
-  ; rejects "year" Question.Year Invalid_year "19a9"
-  ; rejects "year" Question.Year Invalid_year "+999"
-  ; accepts "date" Question.Date "1990-11-25"
-  ; accepts "date" Question.Date "2020-02-29"
-  ; accepts "date" Question.Date "1000-01-01"
-  ; accepts "date" Question.Date "2999-12-31"
-  ; rejects "date" Question.Date Invalid_date "2021-02-31"
-  ; rejects "date" Question.Date Invalid_date "2021-02-29"
-  ; rejects "date" Question.Date Invalid_date "2021-13-01"
-  ; rejects "date" Question.Date Invalid_date "2021-00-10"
-  ; rejects "date" Question.Date Invalid_date "2021-01-00"
-  ; rejects "date" Question.Date Invalid_date "0999-01-01"
-  ; rejects "date" Question.Date Invalid_date "3000-01-01"
-  ; rejects "date" Question.Date Invalid_date "1990-1-25"
-  ; rejects "date" Question.Date Invalid_date "1990/11/25"
-  ; rejects "date" Question.Date Invalid_date "25.11.1990"
-  ; rejects "date" Question.Date Invalid_date "1990-11-25 "
+  ; accepts "yes_no" Question.Kind.Yes_no "Yes"
+  ; accepts "yes_no" Question.Kind.Yes_no "No"
+  ; rejects "yes_no" Question.Kind.Yes_no Not_yes_no "yes"
+  ; rejects "yes_no" Question.Kind.Yes_no Not_yes_no "Yes "
+  ; accepts "year" Question.Kind.Year "1000"
+  ; accepts "year" Question.Kind.Year "1999"
+  ; accepts "year" Question.Kind.Year "2999"
+  ; rejects "year" Question.Kind.Year Invalid_year "0999"
+  ; rejects "year" Question.Kind.Year Invalid_year "3000"
+  ; rejects "year" Question.Kind.Year Invalid_year "999"
+  ; rejects "year" Question.Kind.Year Invalid_year "19999"
+  ; rejects "year" Question.Kind.Year Invalid_year "19a9"
+  ; rejects "year" Question.Kind.Year Invalid_year "+999"
+  ; accepts "date" Question.Kind.Date "1990-11-25"
+  ; accepts "date" Question.Kind.Date "2020-02-29"
+  ; accepts "date" Question.Kind.Date "1000-01-01"
+  ; accepts "date" Question.Kind.Date "2999-12-31"
+  ; rejects "date" Question.Kind.Date Invalid_date "2021-02-31"
+  ; rejects "date" Question.Kind.Date Invalid_date "2021-02-29"
+  ; rejects "date" Question.Kind.Date Invalid_date "2021-13-01"
+  ; rejects "date" Question.Kind.Date Invalid_date "2021-00-10"
+  ; rejects "date" Question.Kind.Date Invalid_date "2021-01-00"
+  ; rejects "date" Question.Kind.Date Invalid_date "0999-01-01"
+  ; rejects "date" Question.Kind.Date Invalid_date "3000-01-01"
+  ; rejects "date" Question.Kind.Date Invalid_date "1990-1-25"
+  ; rejects "date" Question.Kind.Date Invalid_date "1990/11/25"
+  ; rejects "date" Question.Kind.Date Invalid_date "25.11.1990"
+  ; rejects "date" Question.Kind.Date Invalid_date "1990-11-25 "
   ]
 ;;
 
@@ -556,19 +558,19 @@ let files =
 let unchanged_texts =
   let open Alcotest in
   [ test_case "unchanged_text_no_write" `Quick (fun () ->
-      let question = question (Question.text_kind ()) in
+      let question = question (Question.Kind.create_text ()) in
       check_outcome
         "same"
         unchanged
         (single ~answer:(Answer.Text "same") question (text "same")))
   ; test_case "changed_text_written" `Quick (fun () ->
-      let question = question (Question.text_kind ()) in
+      let question = question (Question.Kind.create_text ()) in
       check_outcome
         "different"
         (written question)
         (single ~answer:(Answer.Text "old") question (text "new")))
   ; test_case "text_over_legacy_file_written" `Quick (fun () ->
-      let question = question (Question.text_kind ()) in
+      let question = question (Question.Kind.create_text ()) in
       check_outcome
         "text replaces file"
         (written question)
@@ -578,9 +580,9 @@ let unchanged_texts =
 
 let required_modes =
   let open Alcotest in
-  let text_question = question ~required:true (Question.text_kind ()) in
+  let text_question = question ~required:true (Question.Kind.create_text ()) in
   let file_question = question ~required:true (file_kind ()) in
-  let optional = question (Question.text_kind ()) in
+  let optional = question (Question.Kind.create_text ()) in
   let unanswered =
     questionnaire [ text_question, None; file_question, None; optional, None ]
   in
@@ -625,7 +627,7 @@ let validate =
   let open Alcotest in
   let result = result unit (testable Error.pp Error.equal) in
   [ test_case "validate_agrees_with_changes" `Quick (fun () ->
-      let question = question ~required:true Question.Year in
+      let question = question ~required:true Question.Kind.Year in
       let questionnaire = questionnaire [ question, None ] in
       check
         result

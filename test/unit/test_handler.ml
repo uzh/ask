@@ -6,7 +6,7 @@ let questionnaire = Ask.Id.Questionnaire.create ()
 let template = Ask.Id.Template.create ()
 
 let link ?(questionnaire = Ask.Id.Questionnaire.create ()) label
-  : Ask_integrator.Handler.link
+  : Ask_integrator.Handler.Link.t
   =
   { label; questionnaire; template; linked = at "2026-12-11T12:00:00Z" }
 ;;
@@ -21,7 +21,7 @@ let handler
     ~id
     ~member:
       (Ask_integrator.Id.Member.of_string_exn "5d2a0e43-3c6e-4f0b-a51a-6f1f8e8b9c22")
-    ~member_label:"qlu_attribute"
+    ~member_label:"user_attribute"
     ~created:(at "2026-12-11T12:00:00Z")
     ~updated:(at "2026-12-11T12:00:00Z")
     links
@@ -47,7 +47,7 @@ let handler_equal_lengths () =
 
 let links_sorted_by_label () =
   let labels (h : Ask_integrator.Handler.t) =
-    List.map (fun (link : Ask_integrator.Handler.link) -> link.label) h.links
+    List.map (fun (link : Ask_integrator.Handler.Link.t) -> link.label) h.links
   in
   Alcotest.(check (list string))
     "bytewise"
@@ -234,7 +234,7 @@ let registers_next_to_ask () =
     (create
        (Namespace.create "attributes")
        ~written_at:(ptime_of_string "2021-01-01T00:00:00Z")
-     |> add_step (Step.create ~label:"qlu" (Sql.any "SELECT 1")));
+     |> add_step (Step.create ~label:"host" (Sql.any "SELECT 1")));
   List.iter register (Ask.Migration.all @ Ask_integrator.Migration.all)
 ;;
 

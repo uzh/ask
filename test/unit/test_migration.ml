@@ -134,7 +134,7 @@ let tables_created () =
     Ask.Migration.tables
 ;;
 
-(* QLU's own migration uses the namespace "attributes", as did ask 0.2.
+(* A host's own migration may use the namespace "attributes", as ask 0.2 did.
    Registering ask's next to it must not raise. *)
 let registers_next_to_attributes () =
   let open Veins.Migration in
@@ -142,7 +142,7 @@ let registers_next_to_attributes () =
     (create
        (Namespace.create "attributes")
        ~written_at:(ptime_of_string "2021-01-01T00:00:00Z")
-     |> add_step (Step.create ~label:"qlu" (Sql.any "SELECT 1")));
+     |> add_step (Step.create ~label:"host" (Sql.any "SELECT 1")));
   List.iter register Ask.Migration.all
 ;;
 

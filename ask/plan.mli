@@ -28,7 +28,7 @@ type t =
     is [Invalid_answers] with every problem, as {!Validation.changes} lists
     them. *)
 val make
-  :  required:Questionnaire.required
+  :  required:Questionnaire.Required.t
   -> Repo.loaded
   -> (Id.Question.t * Validation.input) list
   -> (t, Error.t) result

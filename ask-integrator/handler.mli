@@ -3,19 +3,22 @@
     A member has at most one handler per [member_label], and a questionnaire
     belongs to at most one handler, under one label. *)
 
-type link =
-  { label : string (** Unique within the handler, compared exactly. *)
-  ; questionnaire : Ask.Id.Questionnaire.t
-  ; template : Ask.Id.Template.t (** The questionnaire's template. *)
-  ; linked : Ptime.t (** When the link was made. *)
-  }
-[@@deriving eq, show]
+(** A questionnaire linked under a label. *)
+module Link : sig
+  type t =
+    { label : string (** Unique within the handler, compared exactly. *)
+    ; questionnaire : Ask.Id.Questionnaire.t
+    ; template : Ask.Id.Template.t (** The questionnaire's template. *)
+    ; linked : Ptime.t (** When the link was made. *)
+    }
+  [@@deriving eq, show]
+end
 
 type t = private
   { id : Id.Handler.t
   ; member : Id.Member.t
   ; member_label : string (** [""] when the host uses none. *)
-  ; links : link list (** By label, ordered bytewise ([String.compare]). *)
+  ; links : Link.t list (** By label, ordered bytewise ([String.compare]). *)
   ; created : Ptime.t
   ; updated : Ptime.t (** Set by every change of the links. *)
   }
@@ -33,7 +36,7 @@ val create
   -> member_label:string
   -> created:Ptime.t
   -> updated:Ptime.t
-  -> link list
+  -> Link.t list
   -> t
 [@@alert
   integrator_internal

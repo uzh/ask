@@ -1,8 +1,8 @@
 (** The databases, roles and schema of the integration suites.
 
     Every test runs as {!writer}, whose user (when [<ENV>_WRITER_URL] is
-    set) has row grants only, like QLU's production user: a statement QLU
-    couldn't run in production fails here too. {!owner} does what a test
+    set) has row grants only, like a production user: a statement that would
+    fail in production fails here too. {!owner} does what a test
     does behind ask's back (back-dating rows, legacy NULLs, DDL),
     {!migrator} the migrations. *)
 
