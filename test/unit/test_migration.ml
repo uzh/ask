@@ -47,6 +47,7 @@ let step_labels () =
     ; "answers_mapping"
     ; "storage_ledger"
     ; "storage_ledger_state"
+    ; "storage_ledger_created"
     ]
     (List.map (fun (step : Veins.Migration.Step.t) -> step.label) steps)
 ;;
@@ -66,6 +67,7 @@ let step_ids_pinned () =
     ; "cc357aa3-8b3f-543b-a61d-f8ea437b73f1"
     ; "c9dcb94d-bd97-5651-a594-1e736507c520"
     ; "56406d30-38fe-5caa-9b4f-90a1b9ac28d3"
+    ; "3ad11d51-dde2-542e-aac3-4eea677d0cb9"
     ]
     (List.map Veins.Migration.Id.value (Veins.Migration.step_ids migration))
 ;;

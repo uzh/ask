@@ -117,6 +117,8 @@
    (and
     :with-test
     (>= 3.1.0)))
+  ; test/typing/check.sh compiles its cases with ocamlfind.
+  (ocamlfind :with-test)
   ; The tests use re and base64 directly (unit tests, test/common).
   (re
    (and

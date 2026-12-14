@@ -5,6 +5,7 @@
  (modules_without_implementation storage)
  (private_modules
   utf8
+  regex
   validation
   plan
   tx

@@ -36,6 +36,9 @@ type write =
 
 val template_probe : (Id.Template.t * string, Id.Template.t * string, many, [> read ]) t
 
+val template_probe_latest
+  : (Id.Template.t * string, Id.Template.t * string, many, [> write ]) t
+
 val template_insert
   : (Id.Template.t * string * string option, int, zero_or_one, [> write ]) t
 
@@ -71,7 +74,6 @@ val questionnaires_delete : int -> (string list, unit, zero, [> write ]) t
 val ledger_insert_pending : (Id.Storage.t, unit, zero, [> write ]) t
 val ledger_insert_released : (Id.Storage.t, unit, zero, [> write ]) t
 val ledger_activate : int -> (string list, Id.Storage.t, many, [> write ]) t
-val ledger_delete_pending : (Id.Storage.t, unit, zero, [> write ]) t
 val ledger_delete_released : (Id.Storage.t, unit, zero, [> write ]) t
 val ledger_claim_stale : (int64, unit, zero, [> write ]) t
 val ledger_released : (int, Id.Storage.t, many, [> read ]) t

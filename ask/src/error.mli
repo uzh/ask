@@ -11,7 +11,8 @@ type definition =
       { field : string
       ; max : int (** In code points ({!Limits}). *)
       }
-  | Invalid_encoding of string (** The named field is not valid UTF-8. *)
+  | Invalid_encoding of string
+  (** The named field is not valid UTF-8, or contains U+0000. *)
   | Invalid_regex of
       { regex : string
       ; reason : string
@@ -19,6 +20,9 @@ type definition =
   | No_options (** A select question without options. *)
   | Option_contains_comma of string
   (** Options are stored comma-joined, so an option can't contain a comma. *)
+  | Option_not_trimmed of string
+  (** An option starts or ends with white space. Stored options are read back
+      trimmed, so the stored option would differ from the one defined. *)
   | Duplicate_option of string
   (** An option, or a file question's MIME type, is listed twice. *)
   | No_mime_types (** A file question that accepts no MIME type. *)
@@ -33,7 +37,7 @@ type definition =
 type answer =
   | Required
   | Invalid_value (** A text question's regex did not match. *)
-  | Invalid_encoding (** Not valid UTF-8. *)
+  | Invalid_encoding (** Not valid UTF-8, or contains U+0000. *)
   | Too_long of { max : int (** In code points. *) }
   | Not_an_option
   | Not_yes_no

@@ -111,8 +111,21 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
 
   let probe_template ctx id ~label = Db.collect ctx Requests.template_probe (id, label)
 
+  let probe_template_latest ctx id ~label =
+    Db.collect ctx Requests.template_probe_latest (id, label)
+  ;;
+
+  (* PostgreSQL skips a conflicting row (ON CONFLICT DO NOTHING). MariaDB has
+     no such clause without also ignoring other errors (INSERT IGNORE), so its
+     duplicate-key error is caught: InnoDB undoes only the statement, and the
+     transaction goes on. *)
   let insert_template ctx id ~label ~description =
-    Db.find_opt ctx Requests.template_insert (id, label, description)
+    Lwt.catch
+      (fun () -> Db.find_opt ctx Requests.template_insert (id, label, description))
+      (fun exn ->
+         match Veins.Error.cause_of_exn exn with
+         | Some `Unique_violation -> Lwt.return_none
+         | Some _ | None -> Lwt.reraise exn)
   ;;
 
   let find_template ctx id =
@@ -223,7 +236,6 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
   let insert_pending ctx id = Db.exec ctx Requests.ledger_insert_pending id
   let insert_released ctx id = Db.exec ctx Requests.ledger_insert_released id
   let activate ctx ids = per_chunk ctx Id.Storage.to_string Requests.ledger_activate ids
-  let delete_pending ctx id = Db.exec ctx Requests.ledger_delete_pending id
   let delete_released ctx id = Db.exec ctx Requests.ledger_delete_released id
 
   (* veins' statements don't report the affected rows, which is the count the

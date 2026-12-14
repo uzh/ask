@@ -1,5 +1,7 @@
 # Changelog
 
+The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
+
 ## 0.3.0 (unreleased)
 
 ask and ask-integrator are rewritten on [veins](https://github.com/uzh/veins)
@@ -55,12 +57,17 @@ instead of Sihl. The README describes the new wiring.
 - **Regexes match the whole answer.** A text question's regex is anchored at
   both ends, and `.` matches newlines too. `""` and `".+"` still accept any
   answer that isn't blank.
+- **Regexes match per character**, not per byte: `.{1,3}` accepts `äöü`, and
+  `[äöü]` accepts `ä`. A class range needs ASCII endpoints (`[à-ÿ]` is refused
+  as `Invalid_regex`), a regex names at most 61 distinct non-ASCII characters,
+  and `\w` and `[[:alpha:]]` count every non-ASCII character as a letter.
 - **Dates must exist.** A date answer is `YYYY-MM-DD` with a year in
   1000..2999, as before, and must now be a real calendar date: `2021-02-31` is
   rejected.
 - **A blank text answer changes nothing**, as before: a required question
   without an answer reports `Required`, and any other keeps its stored answer.
-  `Answer_input.Clear` removes an answer explicitly.
+  `Answer_input.Clear` removes an answer explicitly. Blank now means Unicode
+  white space, so an answer of only U+00A0 or U+3000 is blank too.
 - **Files are checked by their content.** ask decodes the whole file, measures
   its size and sniffs its type from the bytes, so a PNG named `cv.pdf` is not
   a PDF. A file question accepts only types ask can recognise
@@ -80,9 +87,14 @@ instead of Sihl. The README describes the new wiring.
   answer, and `Ask.Error.message` gives the text to show for each.
 - **Lengths are counted in code points**, matching the `VARCHAR` columns, and
   text that is not valid UTF-8 is rejected.
+- **U+0000 is rejected** in every text (answers, labels, question texts,
+  options, the integrator's labels) as an invalid encoding. PostgreSQL can't
+  store it, and its driver would have cut the text there.
 - **Adding a question needs a new question id.** `Templates.add_question`
   refuses a question that is already stored.
-
+- **Select options can't start or end with white space**
+  (`Error.Option_not_trimmed`). Stored options are read back trimmed, so such
+  an option would never match the value a form submits.
 ### Added
 
 - PostgreSQL support, with the same schema and behaviour as on MariaDB.
@@ -113,13 +125,25 @@ instead of Sihl. The README describes the new wiring.
 - File answers no longer get the extension `.pdf` whatever their type.
 - The API documentation builds without odoc warnings: cross-references to
   ask's own modules resolve, and references to veins are plain code.
-
+- On MariaDB, `Templates.create` no longer raises when a concurrent call takes
+  the label or the id after its probe: it returns `Template_label_taken` or
+  `Template_exists`, as on PostgreSQL.
+- A write whose COMMIT succeeded but whose reply was lost no longer deletes
+  the files its committed answers reference. The clean-up now claims the
+  uploads' pending ledger rows first, waiting for the commit, and deletes only
+  the files it claimed.
+- Ids no longer repeat across processes that a pre-forking host forks after
+  drawing ids: every id draws a fresh seed.
+- The sweeper no longer locks every pending upload on MariaDB: a new migration
+  step, `storage_ledger_created`, indexes the ledger by `(state, created)`,
+  the columns the sweeper claims by. Existing steps are unchanged.
 ### Packaging
 
 - `ask.opam` pins veins 0.3.1 through `pin-depends` (from `ask.opam.template`),
   so pinning ask pins veins too. `make deps` no longer pins veins itself.
 - Test dependencies that the tests use directly are declared: `re` and
-  `base64` for ask-integrator, `ocamlfind` for ask's compile-fail typing cases.
+  `base64` for ask-integrator, and `ocamlfind` for both packages' compile-fail
+  typing cases.
 - Tested on MariaDB 10.6 and PostgreSQL 18 and 19. The README no longer claims
   PostgreSQL 15, which nothing tests.
 
@@ -133,6 +157,11 @@ instead of Sihl. The README describes the new wiring.
 - CI runs the tests against PostgreSQL 18 and 19 (a matrix; the job names
   carry the version) and uses Semgrep 1.189.0. The dependency cache key hashes
   the opam files, which now carry the veins pin.
+- The test suites check that the writer and migrator really connect as
+  their own database users, and with `ASK_REQUIRE_DATABASES` they fail when a
+  role URL is unset. New tests cover the fixes above, the statement counts of
+  `link` and of `find_or_create` in a transaction, the integrator's migration
+  steps and tables, and typing cases for the integrator's ids and roles.
 - All opam dependencies are at their newest releases (OCaml 5.5.2, dune 3.25,
   caqti 3.1, lwt 6.1, odoc 3.2); their lower bounds are unchanged.
 

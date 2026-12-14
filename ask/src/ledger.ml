@@ -55,19 +55,6 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
     else Error Error.Conflict
   ;;
 
-  let discard ctx ids =
-    Lwt_list.iter_s
-      (fun id ->
-         let+ (_ : bool) =
-           delete_file
-             ~action:"undo the upload of"
-             ~delete_row:(Repo.delete_pending ctx)
-             id
-         in
-         ())
-      ids
-  ;;
-
   let add_released ctx ids = Lwt_list.iter_s (Repo.insert_released ctx) ids
 
   let release_ids ctx ids =
@@ -79,6 +66,25 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
   let release_now ctx ids =
     let+ (_ : bool list) = release_ids ctx ids in
     ()
+  ;;
+
+  (* Only files whose pending row is still there are deleted. A write that
+     raised may still have committed (a COMMIT whose reply was lost), and then
+     its answers reference the files and their rows are gone. Removing the rows
+     waits for a transaction that still holds them, so the claim sees the
+     outcome. The claimed files are recorded as released in the same
+     transaction, so a failed delete leaves a row for the sweeper. *)
+  let discard ctx ids =
+    match ids with
+    | [] -> Lwt.return_unit
+    | ids ->
+      let* claimed =
+        Db.with_transaction ctx (fun tx ->
+          let* claimed = Repo.activate tx ids in
+          let+ () = add_released tx claimed in
+          claimed)
+      in
+      release_now ctx claimed
   ;;
 
   let track start =

@@ -11,6 +11,7 @@ type definition =
       }
   | No_options
   | Option_contains_comma of string
+  | Option_not_trimmed of string
   | Duplicate_option of string
   | No_mime_types
   | Invalid_mime_type of string

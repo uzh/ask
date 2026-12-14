@@ -19,6 +19,17 @@ let template_probe kind =
     (value kind)
 ;;
 
+(* After an insert found the id or label taken: a locking read returns the
+   latest committed rows, also on MariaDB, whose plain reads keep the
+   transaction's first snapshot and would miss the row that took it. *)
+let template_probe_latest (kind : Veins.Dialect.kind) =
+  template_probe kind
+  ^
+  match kind with
+  | Mariadb -> " LOCK IN SHARE MODE"
+  | Postgresql -> " FOR SHARE"
+;;
+
 let template_insert (kind : Veins.Dialect.kind) =
   let insert =
     Printf.sprintf
@@ -253,15 +264,11 @@ let ledger_activate n kind =
     (select kind "storage_id")
 ;;
 
-let ledger_delete ~state kind =
+let ledger_delete_released kind =
   Printf.sprintf
-    "DELETE FROM ask_storage_ledger WHERE storage_id = %s AND state = '%s'"
+    "DELETE FROM ask_storage_ledger WHERE storage_id = %s AND state = 'released'"
     (value kind)
-    state
 ;;
-
-let ledger_delete_pending = ledger_delete ~state:"pending"
-let ledger_delete_released = ledger_delete ~state:"released"
 
 let ledger_claim_stale (kind : Veins.Dialect.kind) =
   let cutoff =
@@ -287,6 +294,7 @@ let all =
     List.map (fun n -> Printf.sprintf "%s %d" name n, sql n) Bucket.sizes
   in
   [ "template_probe", template_probe
+  ; "template_probe_latest", template_probe_latest
   ; "template_insert", template_insert
   ; "template_find", template_find
   ; "template_find_by_label", template_find_by_label
@@ -306,7 +314,6 @@ let all =
   ; "answer_delete", answer_delete
   ; "ledger_insert_pending", ledger_insert_pending
   ; "ledger_insert_released", ledger_insert_released
-  ; "ledger_delete_pending", ledger_delete_pending
   ; "ledger_delete_released", ledger_delete_released
   ; "ledger_claim_stale", ledger_claim_stale
   ; "ledger_released", ledger_released

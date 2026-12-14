@@ -38,10 +38,14 @@ module Make (_ : Veins.Pools_sig.Sig) (_ : Storage.S) : sig
     -> Id.Storage.t list
     -> (unit, Error.t) result Lwt.t
 
-  (** Undoes uploads whose answers were not written: deletes each file, then
-      its pending row. A file whose delete raises keeps its row for the
-      sweeper (logged as a warning); the others are still undone. Never
-      raises for a failed delete. *)
+  (** Undoes uploads whose answers were not written. In one transaction it
+      removes the pending rows still there and records those files as
+      released, then deletes them as {!release_now} does. A file whose row is
+      gone is left alone: the write committed after all (a lost COMMIT reply)
+      and an answer references it, or the sweeper claimed it. Removing a row
+      waits for a transaction that still holds it. A file whose delete raises
+      keeps its row for the sweeper (logged as a warning); the others are
+      still undone. Never raises for a failed delete. *)
   val discard
     :  (Veins.Ctx.no_transaction, [> `Read | `Write ]) Veins.Ctx.t
     -> Id.Storage.t list

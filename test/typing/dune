@@ -1,6 +1,8 @@
-; Misuses of ask's typed API must not compile. check.sh compiles fixture.ml
-; against the library, then each case in cases/, and expects every case to fail
-; with the message its first line names.
+; Misuses of the typed APIs must not compile. check.sh compiles a fixture
+; against the libraries, then each case, and expects every case to fail with the
+; message its first line names. ask's cases are in cases/, the integrator's in
+; cases_integrator/, each package with its own rule, since opam builds and tests
+; ask without the integrator.
 
 (rule
  (alias runtest)
@@ -12,4 +14,30 @@
    (glob_files cases/*.ml))
   (alias ../../ask/src/check))
  (action
-  (run sh %{dep:check.sh} %{workspace_root}/ask/src/.ask.objs/byte %{cases})))
+  (run
+   sh
+   %{dep:check.sh}
+   fixture.ml
+   %{workspace_root}/ask/src/.ask.objs/byte
+   --
+   %{cases})))
+
+(rule
+ (alias runtest)
+ (package ask-integrator)
+ (deps
+  check.sh
+  fixture_integrator.ml
+  (:cases
+   (glob_files cases_integrator/*.ml))
+  (alias ../../ask/src/check)
+  (alias ../../ask-integrator/src/check))
+ (action
+  (run
+   sh
+   %{dep:check.sh}
+   fixture_integrator.ml
+   %{workspace_root}/ask/src/.ask.objs/byte
+   %{workspace_root}/ask-integrator/src/.ask_integrator.objs/byte
+   --
+   %{cases})))

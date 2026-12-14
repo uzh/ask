@@ -905,6 +905,26 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
           ~member_label
           (List.combine [ "a"; "b"; "c" ] (List.tl questionnaires)))
     in
+    (* In a transaction the fast path's read is skipped: it would be the
+       transaction's first plain read, before the handler's lock. *)
+    let* (_ : (Handler.t, Ask_integrator.Error.t) result) =
+      count "find_or_create in a transaction: no fast path" 11 (fun () ->
+        Counted.transaction_ctx ~role:Setup.writer Setup.label (fun tx ->
+          Counted_handlers.find_or_create
+            tx
+            ~member:(Member.create ())
+            ~member_label
+            ~templates))
+    in
+    (* The handler's lock, the questionnaire's lock, the handler's read, the
+       probe for the questionnaire's links, the link's insert, the bump and
+       the final read. The atomicity test of [link] injects its failure by
+       this order. *)
+    let* extra = instantiate_n t2 1 in
+    let* (_ : (Handler.t, Ask_integrator.Error.t) result) =
+      count "link" 7 (fun () ->
+        Counted_handlers.link (ctx ()) h.id ~label:"extra" (List.hd extra))
+    in
     (* 100 members are two chunks of at most 64. *)
     let members = List.init 100 (fun _ -> Member.create ()) in
     let* linked = instantiate_n t1 100 in
@@ -1029,6 +1049,14 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
       [ { name = "create: blank label"
         ; expected = Invalid_label ""
         ; call = (fun ctx -> create [ " ", free ] ctx)
+        }
+      ; { name = "create: NUL in a label"
+        ; expected = Invalid_label "a\000"
+        ; call = (fun ctx -> create [ "a\000", free ] ctx)
+        }
+      ; { name = "create: NUL in the member label"
+        ; expected = Invalid_label "m\000"
+        ; call = (fun ctx -> create ~member_label:"m\000" [] ctx)
         }
       ; { name = "create: long member label"
         ; expected = Invalid_label too_long

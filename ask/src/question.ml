@@ -64,14 +64,12 @@ let check_optional ~field ~max = function
   | Some value -> check_text ~field ~max value
 ;;
 
-(* The same options as Validation, so that a regex accepted here can be
+(* The same compilation as Validation, so that a regex accepted here can be
    validated against later. *)
 let check_regex regex =
-  match Re.Perl.re ~opts:[ `Dotall ] regex with
-  | _ -> []
-  | exception Re.Perl.Parse_error -> [ Error.Invalid_regex { regex; reason = "syntax" } ]
-  | exception Re.Perl.Not_supported ->
-    [ Error.Invalid_regex { regex; reason = "unsupported feature" } ]
+  match Regex.compile regex with
+  | Ok (_ : Regex.t) -> []
+  | Error reason -> [ Error.Invalid_regex { regex; reason } ]
 ;;
 
 let duplicates entries =
@@ -99,6 +97,8 @@ let check_options options =
       then [ Error.Empty "options" ]
       else if String.contains option ','
       then [ Error.Option_contains_comma option ]
+      else if not (String.equal (String.trim option) option)
+      then [ Error.Option_not_trimmed option ]
       else []
     in
     List.concat_map entry options

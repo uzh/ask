@@ -12,7 +12,9 @@
 val url : string -> string
 
 (** [role_url env role] is the value of [<env>_<role>_URL], e.g.
-    [role_url "MARIADB" "WRITER"], if it is set and not empty. *)
+    [role_url "MARIADB" "WRITER"], if it is set and not empty. When it is not
+    and [ASK_REQUIRE_DATABASES] is set, the process exits with 1: in CI a
+    misspelt variable would otherwise run every test as the owner. *)
 val role_url : string -> string -> string option
 
 (** Sends warnings and errors of every log source to stderr, so the

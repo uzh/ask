@@ -36,10 +36,18 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> label:string
     -> (Id.Template.t * string) list Lwt.t
 
-  (** Inserts a template and returns its internal id. [None] on PostgreSQL
-      when the id or label was taken meanwhile (nothing written, the
-      transaction still usable): probe again to tell which. On MariaDB that
-      race raises. *)
+  (** {!probe_template} with a locking read, which sees the latest committed
+      rows on both dialects. For telling why {!insert_template} wrote
+      nothing. *)
+  val probe_template_latest
+    :  (_, [> `Read | `Write ]) Veins.Ctx.t
+    -> Id.Template.t
+    -> label:string
+    -> (Id.Template.t * string) list Lwt.t
+
+  (** Inserts a template and returns its internal id. [None] when the id or
+      label was taken meanwhile (nothing written, the transaction still
+      usable): {!probe_template_latest} tells which. *)
   val insert_template
     :  (_, [> `Read | `Write ]) Veins.Ctx.t
     -> Id.Template.t
@@ -215,7 +223,6 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> Id.Storage.t list
     -> Id.Storage.t list Lwt.t
 
-  val delete_pending : (_, [> `Read | `Write ]) Veins.Ctx.t -> Id.Storage.t -> unit Lwt.t
   val delete_released : (_, [> `Read | `Write ]) Veins.Ctx.t -> Id.Storage.t -> unit Lwt.t
 
   (** Marks the [pending] rows created more than [grace] ago (on the

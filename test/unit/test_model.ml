@@ -25,6 +25,26 @@ let ids =
         "distinct"
         false
         (Id.Question.equal (Id.Question.create ()) (Id.Question.create ())))
+  ; test_case "distinct_after_fork" `Quick (fun () ->
+      (* A pre-forking host forks after it drew ids: the parent and the child
+         must not draw the same ones from then on. *)
+      let (_ : Id.Storage.t) = Id.Storage.create () in
+      let read_end, write_end = Unix.pipe () in
+      match Unix.fork () with
+      | 0 ->
+        let channel = Unix.out_channel_of_descr write_end in
+        output_string channel (Id.Storage.to_string (Id.Storage.create ()));
+        close_out channel;
+        Unix._exit 0
+      | child ->
+        Unix.close write_end;
+        let channel = Unix.in_channel_of_descr read_end in
+        let from_child = In_channel.input_all channel in
+        close_in channel;
+        let (_ : int * Unix.process_status) = Unix.waitpid [] child in
+        let from_parent = Id.Storage.to_string (Id.Storage.create ()) in
+        check int "child wrote an id" 36 (String.length from_child);
+        check bool "distinct" false (String.equal from_child from_parent))
   ; test_case "any_case_lowercase_out" `Quick (fun () ->
       let id = Id.Question.of_string_exn (String.uppercase_ascii raw_id) in
       check string "lowercase" raw_id (Id.Question.to_string id);
@@ -204,12 +224,49 @@ let question_checks =
       check_question
         (Question.text_kind ~regex:"(" ())
         (Error [ Invalid_regex { regex = "("; reason = "syntax" } ]))
+  ; test_case "nul_text" `Quick (fun () ->
+      check
+        definitions
+        "text"
+        (Error [ Invalid_encoding "text" ])
+        (Question.check (Question.make ~text:"Text\000" Question.Year)))
+  ; test_case "regex_non_ascii_range" `Quick (fun () ->
+      let regex = "[\xc3\xa0-\xc3\xbf]" in
+      check_question
+        (Question.text_kind ~regex ())
+        (Error [ Invalid_regex { regex; reason = "range with a non-ASCII endpoint" } ]))
+  ; test_case "regex_range_to_non_ascii" `Quick (fun () ->
+      let regex = "[a-\xc3\xa4]" in
+      check_question
+        (Question.text_kind ~regex ())
+        (Error [ Invalid_regex { regex; reason = "range with a non-ASCII endpoint" } ]))
+  ; test_case "regex_ascii_range_and_non_ascii" `Quick (fun () ->
+      check_question (Question.text_kind ~regex:"[a-z\xc3\xa4-]+" ()) (Ok ()))
+  ; test_case "regex_named_characters_limit" `Quick (fun () ->
+      let named n =
+        let buffer = Buffer.create (2 * n) in
+        for code = 0xC0 to 0xC0 + n - 1 do
+          Buffer.add_utf_8_uchar buffer (Uchar.of_int code)
+        done;
+        "[" ^ Buffer.contents buffer ^ "]"
+      in
+      check_question (Question.text_kind ~regex:(named 61) ()) (Ok ());
+      let regex = named 62 in
+      check_question
+        (Question.text_kind ~regex ())
+        (Error
+           [ Invalid_regex { regex; reason = "too many distinct non-ASCII characters" } ]))
   ; test_case "no_options" `Quick (fun () ->
       check_question (select []) (Error [ No_options ]))
   ; test_case "option_with_comma_rejected" `Quick (fun () ->
       check_question (select [ "a"; "b,c" ]) (Error [ Option_contains_comma "b,c" ]))
   ; test_case "duplicate_option" `Quick (fun () ->
       check_question (select [ "a"; "b"; "a"; "a" ]) (Error [ Duplicate_option "a" ]))
+  ; test_case "option_not_trimmed" `Quick (fun () ->
+      (* Stored options are read back trimmed. *)
+      check_question (select [ "Yes "; "No" ]) (Error [ Option_not_trimmed "Yes " ]))
+  ; test_case "options_equal_after_trimming" `Quick (fun () ->
+      check_question (select [ "a"; " a" ]) (Error [ Option_not_trimmed " a" ]))
   ; test_case "empty_option" `Quick (fun () ->
       check_question (select [ "a"; " " ]) (Error [ Empty "options" ]))
   ; test_case "options_joined_too_long" `Quick (fun () ->

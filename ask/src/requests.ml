@@ -52,6 +52,13 @@ let template_probe =
     Sql.template_probe
 ;;
 
+let template_probe_latest =
+  request
+    ~needs:write
+    (t2 Rows.template_id string -->* t2 Rows.template_id string)
+    Sql.template_probe_latest
+;;
+
 let template_insert =
   request ~needs:write (Rows.template_insert -->? int) Sql.template_insert
 ;;
@@ -149,10 +156,6 @@ let ledger_activate =
       ~needs:write
       (Bucket.strings size -->* Rows.storage_id)
       (Sql.ledger_activate size))
-;;
-
-let ledger_delete_pending =
-  request ~needs:write (Rows.storage_id -->. unit) Sql.ledger_delete_pending
 ;;
 
 let ledger_delete_released =

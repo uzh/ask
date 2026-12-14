@@ -89,6 +89,17 @@ let raw request_type sql =
 let uuid_param kind = Veins.Dialect.uuid_value_fragment kind "?"
 let uuid_column kind field = Veins.Dialect.uuid_select_fragment kind ~field
 
+(* The database user a context's statements run as. *)
+let current_user_request =
+  Veins.Dialect.request
+    Caqti.Template.Request.Direct
+    T.(unit -->! string)
+    (function
+      | Mariadb -> "SELECT CURRENT_USER()"
+      | Postgresql -> "SELECT CURRENT_USER")
+  |> Veins.Request.create ~needs:Ask.Needs.read
+;;
+
 let ledger_rows_request =
   raw
     T.(unit -->* t2 string string)
@@ -482,6 +493,22 @@ module Make (D : DIALECT) = struct
   (* Labels are unique exactly on both dialects: case, accents and trailing
      spaces count, in the column (written as an import would) and through
      the API, which trims. *)
+  (* Every test runs as the writer: a misspelt <ENV>_WRITER_URL would run them
+     as the owner, and a statement the writer isn't granted would pass. *)
+  let test_roles_connect_as_their_users () =
+    let user ctx = Db.find ctx current_user_request () in
+    let* owner = user (owner_ctx ()) in
+    let check_role name role_env ctx =
+      match Env.role_url D.env role_env with
+      | None -> Lwt.return_unit
+      | Some (_ : string) ->
+        let+ user = user ctx in
+        Alcotest.(check bool) (name ^ " is not the owner") false (String.equal user owner)
+    in
+    let* () = check_role "writer" "WRITER" (ctx ()) in
+    check_role "migrator" "MIGRATOR" (Db.label_ctx ~role:Setup.migrator Setup.label)
+  ;;
+
   let test_label_uniqueness_parity () =
     let insert label =
       Db.exec
@@ -1253,6 +1280,34 @@ module Make (D : DIALECT) = struct
     check_ledger "no pending rows" []
   ;;
 
+  (* The answers commit, but the call raises as if the reply to COMMIT was
+     lost. The file is referenced by a committed answer, so the compensation
+     must leave it alone. *)
+  let test_lost_commit_reply_keeps_files () =
+    let q = file_question () in
+    let* id = questionnaire [ q ] in
+    Faulty_db.lose_commit_reply ();
+    let* () =
+      expect_exn
+        "commit reply"
+        (fun () ->
+           Faulty_service.Questionnaires.answer
+             (ctx ())
+             ~required:`Listed
+             id
+             [ q.id, pdf "committed" ])
+        (function
+          | Faulty.Injected -> ()
+          | exn ->
+            Alcotest.failf
+              "expected the injected failure, got %s"
+              (Printexc.to_string exn))
+    in
+    let* stored = stored_file id q in
+    check_objects "the committed answer's file is kept" [ stored.storage_id ];
+    check_ledger "no rows" []
+  ;;
+
   let test_answer_failure_midway_rolls_back () =
     let first = text_question () in
     let second = text_question () in
@@ -1596,6 +1651,33 @@ module Make (D : DIALECT) = struct
      plans on what the one before committed. They complete in the order they
      commit: the next one still has to read and write after it got the lock,
      while the one before only returns. *)
+  (* The second create probes before the first commits, so the label is only
+     taken by the time it inserts. MariaDB raises a duplicate-key error there,
+     PostgreSQL skips the row; both must report the label as taken. *)
+  let test_concurrent_template_label () =
+    let inserted, signal_inserted = Lwt.wait () in
+    let commit, release = Lwt.wait () in
+    let first =
+      D.Db_wide.transaction_ctx ~role:Setup.writer Setup.wide_label (fun tx ->
+        let* created = Wide_service.Templates.create tx ~label:"Race" () in
+        let (_ : Ask.Id.Template.t) = get "first" created in
+        Lwt.wakeup_later signal_inserted ();
+        commit)
+    in
+    let* () = inserted in
+    let second = Wide_service.Templates.create (wide_ctx ()) ~label:"Race" () in
+    (* Long enough for the second insert to wait for the first one's lock. *)
+    let* () = Lwt_unix.sleep 0.2 in
+    Lwt.wakeup_later release ();
+    let* () = first in
+    let* second = second in
+    check_error
+      "label taken"
+      (Template_label_taken "Race")
+      (Result.map (fun (_ : Ask.Id.Template.t) -> ()) second);
+    check_rows "one template" "ask_templates" 1
+  ;;
+
   let test_concurrent_writers_of_one_questionnaire () =
     let first = text_question () in
     let second = text_question () in
@@ -1788,6 +1870,7 @@ module Make (D : DIALECT) = struct
     [ ( "schema"
       , [ case "migrate twice is a no-op" test_migrate_twice_is_a_no_op
         ; case "columns shared by both dialects" test_columns_shared_by_both_dialects
+        ; case "roles connect as their users" test_roles_connect_as_their_users
         ; case "label uniqueness parity" test_label_uniqueness_parity
         ; case "cross-template answer refused" test_cross_template_answer_refused
         ; case "text xor file" test_text_xor_file
@@ -1820,6 +1903,7 @@ module Make (D : DIALECT) = struct
     ; ( "atomicity"
       , [ case "upload fails: database untouched" test_upload_fails_db_untouched
         ; case "database fails: new file deleted" test_db_fails_new_file_deleted
+        ; case "lost commit reply keeps the files" test_lost_commit_reply_keeps_files
         ; case "failure midway rolls back" test_answer_failure_midway_rolls_back
         ; case
             "replace keeps the old file until the commit"
@@ -1842,6 +1926,7 @@ module Make (D : DIALECT) = struct
         ; case
             "files on distinct questionnaires"
             test_concurrent_files_on_distinct_questionnaires
+        ; case "template label" test_concurrent_template_label
         ; case "writers of one questionnaire" test_concurrent_writers_of_one_questionnaire
         ; case "answer_texts after a stale read" test_answer_texts_after_a_stale_read
         ; case "required after a stale read" test_required_after_a_stale_read

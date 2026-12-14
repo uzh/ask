@@ -7,10 +7,13 @@
     {b Errors.} Domain outcomes are [(_, Error.t) result]. Database failures
     pass through as veins' exceptions ([Veins.Error.Failed],
     [Veins.Error.Exn]), and so does whatever [St] raises, after ask has undone
-    its uploads. ask catches no database error: expected conflicts are found
-    by probes under a lock before any write, so they never abort a host's
-    transaction. Only races on ids the caller chose ([?id] of
-    [Templates.create] and [Questionnaires.instantiate], or two
+    its uploads. Expected conflicts are found by probes under a lock before
+    any write, so they never abort a host's transaction. The one database
+    error ask catches is MariaDB's duplicate key in [Templates.create], which
+    only undoes that statement: a concurrent create that took the id or the
+    label after the probe is reported as [Template_exists] or
+    [Template_label_taken] on both dialects. Only races on ids the caller
+    chose ([?id] of [Questionnaires.instantiate], or two
     [Templates.add_question] of the same new question) can still raise a
     unique violation.
 

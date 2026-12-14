@@ -224,7 +224,8 @@ let blanks =
                   unchanged
                   (single ~answer:stored (question kind) (text blank)))
             ])
-         [ ""; "  "; "\t\n" ])
+         (* U+00A0 and U+3000 are white space too, though String.trim keeps them. *)
+         [ ""; "  "; "\t\n"; "\xc2\xa0"; " \xe3\x80\x80 " ])
     kinds
 ;;
 
@@ -291,6 +292,13 @@ let text_answers =
              "encoding"
              (rejected question Invalid_encoding)
              (single question (text "\xff\xfe")))
+       ; test_case ("nul_" ^ name) `Quick (fun () ->
+           (* PostgreSQL would store the text cut at U+0000. *)
+           let question = question kind in
+           check_outcome
+             "nul"
+             (rejected question Invalid_encoding)
+             (single question (text "Yes\000")))
        ; test_case ("too_long_" ^ name) `Quick (fun () ->
            let question = question kind in
            check_outcome
@@ -337,6 +345,40 @@ let regexes =
   ; test_case "regex_anchored_prefix" `Quick (rejects "[0-9]+" "1abc")
   ; test_case "regex_match" `Quick (accepts "[0-9]+" "123")
   ; test_case "regex_alternation_anchored" `Quick (rejects "a|b" "ab")
+    (* Regexes match per character, not per byte. *)
+  ; test_case
+      "class_of_umlauts"
+      `Quick
+      (accepts "[A-Za-z\xc3\xa4\xc3\xb6\xc3\xbc]+" "M\xc3\xbcller")
+  ; test_case
+      "class_member_is_one_character"
+      `Quick
+      (accepts "[\xc3\xa4\xc3\xb6\xc3\xbc]" "\xc3\xa4")
+  ; test_case
+      "class_rejects_other_non_ascii"
+      `Quick
+      (rejects "[\xc3\xa4\xc3\xb6]" "\xc3\xbc")
+  ; test_case "dot_is_one_character" `Quick (accepts "." "\xc3\xa4")
+  ; test_case "count_in_characters" `Quick (accepts ".{1,3}" "\xc3\xa4\xc3\xb6\xc3\xbc")
+  ; test_case
+      "count_in_characters_max"
+      `Quick
+      (rejects ".{1,3}" "\xc3\xa4\xc3\xb6\xc3\xbcx")
+  ; test_case "quantified_non_ascii" `Quick (accepts "\xc3\xa4+" "\xc3\xa4\xc3\xa4")
+  ; test_case
+      "negated_class_non_ascii"
+      `Quick
+      (accepts "[^,]+" "\xc3\xbc\xe2\x82\xac\xf0\x9f\x98\x80")
+  ; test_case "negated_class_excludes_named" `Quick (rejects "[^\xc3\xa4]" "\xc3\xa4")
+  ; test_case "literal_non_ascii" `Quick (accepts "Z\xc3\xbcrich" "Z\xc3\xbcrich")
+  ; test_case
+      "literal_needs_same_character"
+      `Quick
+      (rejects "Z\xc3\xbcrich" "Z\xc3\xa4rich")
+  ; test_case "word_class_non_ascii" `Quick (accepts "\\w+" "\xc3\xa9t\xc3\xa9")
+  ; test_case "posix_class_non_ascii" `Quick (accepts "[[:alpha:]]+" "\xc3\xa9t\xc3\xa9")
+  ; test_case "hyphen_member" `Quick (accepts "[\xc3\xa4-]+" "\xc3\xa4-")
+  ; test_case "leading_bracket_member" `Quick (accepts "[]\xc3\xa4]+" "]\xc3\xa4")
   ; test_case "broken_stored_regex_no_raise" `Quick (fun () ->
       let question = question (Question.text_kind ~regex:"(" ()) in
       check_outcome

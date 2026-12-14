@@ -6,7 +6,6 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
   (* The number of statements still to run before the one that fails. *)
   let remaining : int option ref = ref None
   let fail_at n = remaining := Some n
-  let disarm () = remaining := None
 
   let guarded f =
     match !remaining with
@@ -29,4 +28,23 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
   ;;
 
   let query ~needs ctx f = guarded (fun () -> Db.query ~needs ctx f)
+
+  (* Whether the next transaction commits and then raises. *)
+  let commit_reply_lost = ref false
+  let lose_commit_reply () = commit_reply_lost := true
+
+  let disarm () =
+    remaining := None;
+    commit_reply_lost := false
+  ;;
+
+  let with_transaction ctx f =
+    let open Lwt.Syntax in
+    let* value = Db.with_transaction ctx f in
+    if !commit_reply_lost
+    then (
+      commit_reply_lost := false;
+      Lwt.fail Injected)
+    else Lwt.return value
+  ;;
 end

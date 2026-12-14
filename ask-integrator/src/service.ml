@@ -99,7 +99,8 @@ module String_set = Set.Make (String)
    carries ask's errors. *)
 exception Abort of Error.t
 
-(* Both label columns are VARCHAR(255), which counts code points. *)
+(* Both label columns are VARCHAR(255), which counts code points. U+0000 counts
+   as invalid, as in ask: PostgreSQL can't store it in text. *)
 let max_label = 255
 
 let utf_8_length s =
@@ -108,7 +109,7 @@ let utf_8_length s =
     then Some n
     else (
       let decoded = String.get_utf_8_uchar s i in
-      if Uchar.utf_decode_is_valid decoded
+      if Uchar.utf_decode_is_valid decoded && not (Char.equal s.[i] '\000')
       then count (i + Uchar.utf_decode_length decoded) (n + 1)
       else None)
   in

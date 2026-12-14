@@ -24,10 +24,15 @@ val in_list : Veins.Dialect.kind -> int -> string
     label. *)
 val template_probe : t
 
+(** {!template_probe} as a locking read, which returns the latest committed
+    rows on MariaDB too, whose plain reads keep the first snapshot. *)
+val template_probe_latest : t
+
 (** Inserts a template. Parameters: id, label, description. Row: the internal
     id. On PostgreSQL a conflict returns no row ([ON CONFLICT DO NOTHING]),
-    so the transaction stays usable; on MariaDB it raises, as the probe before
-    it makes that an admin-time race only. *)
+    so the transaction stays usable; on MariaDB it raises a duplicate-key
+    error, which only undoes the statement (the repository turns it into no
+    row). *)
 val template_insert : t
 
 (** A template with its questions, by id: one row per question, by order, or
@@ -163,10 +168,6 @@ val ledger_insert_released : t
     is [released] and not returned. Parameters: [n] storage ids. Rows: the
     storage ids whose row was removed. *)
 val ledger_activate : int -> t
-
-(** Removes the [pending] row of a file whose upload was undone. Parameter:
-    storage id. *)
-val ledger_delete_pending : t
 
 (** Removes the [released] row of a deleted file. Parameter: storage id. *)
 val ledger_delete_released : t

@@ -221,10 +221,10 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
             (match inserted with
              | Some (_ : int) -> Lwt.return_ok id
              | None ->
-               (* PostgreSQL only: a concurrent call took the id or the label
-                  after the probe, and nothing was written. That call has
-                  committed, so probing again finds it. *)
-               let+ probed = Repo.probe_template tx id ~label in
+               (* A concurrent call took the id or the label after the probe,
+                  and nothing was written. That call has committed, so a
+                  locking probe finds it. *)
+               let+ probed = Repo.probe_template_latest tx id ~label in
                Error
                  (Option.value
                     (template_taken id ~label probed)

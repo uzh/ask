@@ -15,7 +15,7 @@
   readme_example)
  (modules :standard \ readme_render)
  (package ask-integrator)
- (libraries ask ask_integrator veins caqti lwt uuidm ptime re alcotest))
+ (libraries ask ask_integrator veins caqti lwt uuidm ptime re unix alcotest))
 
 ; README.md's ocaml blocks are the regions of readme_example.ml, in order. The
 ; rule renders the README with the example's regions in place of its blocks and

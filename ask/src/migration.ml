@@ -289,6 +289,13 @@ module Ddl = struct
   let ledger_state_idx (_ : Veins.Dialect.kind) =
     "CREATE INDEX ask_storage_ledger_state ON ask_storage_ledger (state, updated)"
   ;;
+
+  (* The sweeper claims pending rows by [created]. Without this index MariaDB
+     scans [(state, updated)] and locks every pending row, including uploads
+     still in flight, whose activation then waits for the sweep. *)
+  let ledger_created_idx (_ : Veins.Dialect.kind) =
+    "CREATE INDEX ask_storage_ledger_created ON ask_storage_ledger (state, created)"
+  ;;
 end
 
 (* Every step has SQL for both dialects, rendered from one function, so a
@@ -322,7 +329,8 @@ let questionnaires =
     |> add_step (step ~label:"answers" Ddl.answers)
     |> add_step (step ~label:"answers_mapping" Ddl.answers_mapping_idx)
     |> add_step (step ~label:"storage_ledger" Ddl.ledger)
-    |> add_step (step ~label:"storage_ledger_state" Ddl.ledger_state_idx))
+    |> add_step (step ~label:"storage_ledger_state" Ddl.ledger_state_idx)
+    |> add_step (step ~label:"storage_ledger_created" Ddl.ledger_created_idx))
 ;;
 
 let all = [ questionnaires ]

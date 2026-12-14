@@ -14,7 +14,7 @@ type t =
       has it). *)
   | Invalid_label of string
   (** Empty after trimming (a questionnaire label), longer than 255 code
-      points, or not valid UTF-8. *)
+      points, or not valid UTF-8 (U+0000 counts as invalid). *)
   | Label_taken of string
   (** The handler already links a questionnaire under this label, or a call
       lists the label twice. *)

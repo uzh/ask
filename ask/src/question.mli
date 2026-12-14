@@ -64,9 +64,11 @@ val with_required : bool -> t -> t
 
     - the text is not blank; every text field is valid UTF-8 and fits its
       column ({!Limits});
-    - a text question's regex compiles;
-    - a select question has options, none of them blank, containing a comma or
-      listed twice, and they fit {!Limits.options_joined} when joined;
+    - a text question's regex compiles, its class ranges have ASCII
+      endpoints, and it names at most 61 distinct non-ASCII characters
+      (regexes match per character, see the README);
+    - a select question has options, none of them blank, containing a comma,
+      starting or ending with white space, or listed twice, and they fit {!Limits.options_joined} when joined;
     - a file question has MIME types, each valid, supported and listed once,
       that fit {!Limits.options_joined} when joined, and a maximum size in
       [1 .. Limits.max_file_size_mb]. *)

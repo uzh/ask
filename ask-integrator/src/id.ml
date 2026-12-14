@@ -1,6 +1,8 @@
-(* One generator for both kinds of id. The integrator runs on Lwt in a single
-   domain, so the state is never used concurrently. *)
-let generate = lazy (Uuidm.v4_gen (Random.State.make_self_init ()))
+(* Every id draws a fresh seed from the system's entropy. A generator kept for
+   the whole process would repeat its ids in every process a pre-forking host
+   forks after the first id was drawn; ids are created rarely enough that the
+   seeding costs nothing that matters. *)
+let generate () = Uuidm.v4_gen (Random.State.make_self_init ()) ()
 
 (* The length of the dashed form. Uuidm.of_string ignores trailing characters,
    so the length is checked first. *)
@@ -11,7 +13,7 @@ let dashed_length = 36
 module Make () : Ask.Id.S = struct
   type t = Uuidm.t
 
-  let create () = Lazy.force generate ()
+  let create () = generate ()
   let of_string s = if String.length s = dashed_length then Uuidm.of_string s else None
 
   let of_string_exn s =

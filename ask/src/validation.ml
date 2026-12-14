@@ -28,10 +28,9 @@ let regex_matches regex value : (unit, Error.answer) result =
   if String.equal regex ""
   then Ok ()
   else (
-    match Re.compile (Re.whole_string (Re.Perl.re ~opts:[ `Dotall ] regex)) with
-    | re -> if Re.execp re value then Ok () else Error Error.Invalid_value
-    | exception (Re.Perl.Parse_error | Re.Perl.Not_supported) ->
-      Error Error.Broken_definition)
+    match Regex.compile regex with
+    | Ok re -> if Regex.matches re value then Ok () else Error Error.Invalid_value
+    | Error (_ : string) -> Error Error.Broken_definition)
 ;;
 
 let is_digit = function
@@ -151,7 +150,7 @@ let check_uploaded kind file : (file, Error.answer) result =
   else Ok file
 ;;
 
-let is_blank value = String.equal (String.trim value) ""
+let is_blank = Utf8.is_blank
 
 (* [Ok None] means the input changes nothing. *)
 let decide (question : Question.t) current input : (change option, Error.answer) result =

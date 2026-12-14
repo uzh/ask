@@ -22,7 +22,15 @@ let url env =
     exit 0
 ;;
 
-let role_url env role = get (Format.asprintf "%s_%s_URL" env role)
+let role_url env role =
+  let var = Format.asprintf "%s_%s_URL" env role in
+  match get var with
+  | Some url -> Some url
+  | None when databases_required () ->
+    Format.eprintf "%s is not set, but ASK_REQUIRE_DATABASES is.@." var;
+    exit 1
+  | None -> None
+;;
 
 let setup_logs () =
   Logs.set_reporter (Logs_fmt.reporter ~dst:Format.err_formatter ());

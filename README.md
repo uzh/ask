@@ -353,9 +353,19 @@ snapshot is stale; then it reads the committed answers again.
 
 How `answer` treats its inputs:
 
-- `Ask.Answer_input.Text s` answers with `s`. A blank `s` changes nothing: a
-  required question without an answer reports `Required`, and any other keeps
-  its stored answer. `Clear` removes an answer and deletes its file.
+- `Ask.Answer_input.Text s` answers with `s`. A blank `s` (empty, or only
+  white space, U+00A0 and U+3000 included) changes nothing: a required
+  question without an answer reports `Required`, and any other keeps its stored
+  answer. `Clear` removes an answer and deletes its file.
+- Text that is not valid UTF-8 or contains U+0000 is rejected as
+  `Invalid_encoding`: PostgreSQL can't store U+0000, so it is refused on both
+  dialects.
+- A text question's regex matches the whole answer, per character rather
+  than per byte: `.{1,3}` accepts `äöü`, and `[A-Za-zäöü]+` accepts `Müller`.
+  A class range needs ASCII endpoints (`[a-z]`, not `[à-ÿ]`), a regex names at
+  most 61 distinct non-ASCII characters, and `\w` and `[[:alpha:]]` count
+  every non-ASCII character as a letter. `Ask.Question.check` reports a regex
+  outside these limits as `Invalid_regex`.
 - `File { filename; base64 }` uploads a file. ask decodes it, measures its size
   and sniffs its type from the content: a client declares neither.
 - `~required` says which questions the call doesn't list must be answered
@@ -473,10 +483,13 @@ let download user storage_id =
   still running. Retry the call.
 - **Database failures** pass through as veins' exceptions, `Veins.Error.Failed`
   and `Veins.Error.Exn`. `Db.is_connection_error` tells an outage from a failed
-  statement. Neither library catches a database error: they find conflicts by
-  probes under a lock before they write, so a conflict doesn't abort the host's
-  transaction. Races on keys the caller chose can still raise a unique
-  violation: the `?id` of `Templates.create`, `Questionnaires.instantiate` and
+  statement. The libraries find conflicts by probes under a lock before they
+  write, so a conflict doesn't abort the host's transaction. The one database
+  error they catch is MariaDB's duplicate key in `Templates.create`, which
+  undoes only that statement: a create that loses a race on the id or the
+  label returns `Template_exists` or `Template_label_taken`, as on
+  PostgreSQL. Races on keys the caller chose can still raise a unique
+  violation: the `?id` of `Questionnaires.instantiate` and
   `Handlers.create`, two `Handlers.create` calls for the same member and member
   label, or two `add_question` calls with the same new question. So can the
   integrator's probes in a host transaction that read before them (see
@@ -556,10 +569,10 @@ database URLs yourself.
 |---|---|---|
 | `MARIADB_URL` | MariaDB suite | The owner's URL of the test database. The suite skips when it is unset. |
 | `POSTGRES_URL` | PostgreSQL suite | The same, for PostgreSQL. |
-| `MARIADB_WRITER_URL`, `POSTGRES_WRITER_URL` | both suites | The user every test runs as. Unset, the tests run as the owner. |
+| `MARIADB_WRITER_URL`, `POSTGRES_WRITER_URL` | both suites | The user every test runs as. Unset, the tests run as the owner, unless `ASK_REQUIRE_DATABASES` is set. |
 | `MARIADB_MIGRATOR_URL`, `POSTGRES_MIGRATOR_URL` | both suites | The user that runs the migrations. Unset, the owner runs them. |
 | `MARIADB_READER_URL`, `POSTGRES_READER_URL` | `.devcontainer/Makefile`, CI | A read-only user. The suites don't use it yet. |
-| `ASK_REQUIRE_DATABASES` | both suites | Set to `1` (CI does), a suite fails instead of skipping when its URL is unset. |
+| `ASK_REQUIRE_DATABASES` | both suites | Set to `1` (CI does), a suite fails instead of skipping when its URL, or its writer's or migrator's URL, is unset. |
 
 **The test setup drops every table of the database the URLs name**, then
 migrates it anew. Point them at a database used only for the tests, such as

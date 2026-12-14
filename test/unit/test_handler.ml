@@ -143,11 +143,60 @@ let both_dialects_written () =
     migration.steps
 ;;
 
+let sql_of (step : Veins.Migration.Step.t) kind =
+  match Veins.Migration.Sql.for_kind step.up kind with
+  | Some sql -> sql
+  | None -> Alcotest.failf "step %S has no SQL for a dialect" step.label
+;;
+
+let dialects = [ Veins.Dialect.Mariadb, "mariadb"; Postgresql, "postgresql" ]
+let contains ~sub s = Re.execp (Re.compile (Re.str sub)) s
+
+(* As for ask's steps: one statement per step, so a failure on MariaDB can't
+   leave a step half applied, and no IF NOT EXISTS, so an existing table fails
+   the step. *)
+let one_plain_statement_per_step () =
+  List.iter
+    (fun (step : Veins.Migration.Step.t) ->
+       List.iter
+         (fun (kind, name) ->
+            let sql = sql_of step kind in
+            let label = Printf.sprintf "%s: %s" step.label name in
+            Alcotest.(check bool) (label ^ " has no ;") false (String.contains sql ';');
+            Alcotest.(check bool)
+              (label ^ " has no IF NOT EXISTS")
+              false
+              (contains ~sub:"IF NOT EXISTS" sql))
+         dialects)
+    migration.steps
+;;
+
 let tables () =
   Alcotest.(check (list string))
     "children before parents"
     [ "ask_integration_questionnaire_mappings"; "ask_integration_service_mappings" ]
     Ask_integrator.Migration.tables
+;;
+
+(* The cleaner's list must name every table the migration creates, and only
+   those. *)
+let tables_created () =
+  let created kind =
+    List.filter_map
+      (fun step ->
+         let sql = sql_of step kind in
+         List.find_opt
+           (fun table -> contains ~sub:(Printf.sprintf "CREATE TABLE %s (" table) sql)
+           Ask_integrator.Migration.tables)
+      migration.steps
+  in
+  List.iter
+    (fun (kind, name) ->
+       Alcotest.(check (list string))
+         name
+         (List.sort String.compare Ask_integrator.Migration.tables)
+         (List.sort String.compare (created kind)))
+    dialects
 ;;
 
 let namespaces migrations =
@@ -220,7 +269,12 @@ let () =
       , [ Alcotest.test_case "namespace" `Quick namespace
         ; Alcotest.test_case "step_ids_pinned" `Quick step_ids_pinned
         ; Alcotest.test_case "both_dialects_written" `Quick both_dialects_written
+        ; Alcotest.test_case
+            "one_plain_statement_per_step"
+            `Quick
+            one_plain_statement_per_step
         ; Alcotest.test_case "tables" `Quick tables
+        ; Alcotest.test_case "tables_created" `Quick tables_created
         ; Alcotest.test_case
             "integrator_ordered_after_ask"
             `Quick

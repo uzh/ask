@@ -14,6 +14,10 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
       again. *)
   val fail_at : int -> unit
 
-  (** Cancels a pending {!fail_at}. *)
+  (** Cancels a pending {!fail_at} and {!lose_commit_reply}. *)
   val disarm : unit -> unit
+
+  (** The next [with_transaction] commits and then raises {!Injected}, like a
+      COMMIT whose reply the client never got. *)
+  val lose_commit_reply : unit -> unit
 end
