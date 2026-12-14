@@ -19,18 +19,10 @@ services:
       context: .
       dockerfile: Dockerfile
     volumes:
-      # default user is "opam"
       - ..:/workspace
       - build:/workspace/_build
-      # Filled from the image only when the volume is created: the name carries the image's
-      # OS, OCaml and opam versions, so a change to the Dockerfile starts a fresh opam root.
-      - opam-debian12-5.5.2-2.6:/home/opam/.opam
+      - opam-debian13-5.5.2-2.6:/home/opam/.opam
       - cache:/home/opam/.cache
-      # Optional: shares Claude Code's user settings, skills and CLAUDE.md with the host, like
-      # the econ-claude-config feature; sessions and credentials stay in the container. The
-      # sources must exist on the host (`mkdir -p ~/.claude/skills && touch
-      # ~/.claude/CLAUDE.md`, and a settings.json): Podman refuses a missing source, and Docker
-      # creates it as a root-owned folder, even where a file belongs.
       - ${HOME}/.claude/settings.json:/home/opam/.claude/settings.json
       - ${HOME}/.claude/skills:/home/opam/.claude/skills
       - ${HOME}/.claude/CLAUDE.md:/home/opam/.claude/CLAUDE.md
@@ -48,12 +40,8 @@ services:
     image: docker.io/library/mariadb:10.6
     restart: unless-stopped
     command: --max_allowed_packet=629145600
-    # Bound to localhost because the passwords below are public. The host ports differ from
-    # veins (3344/3345) and QLU (3306), so all three devcontainers can run at once, and they are
-    # >= 1024 for rootless Podman.
     ports: ["127.0.0.1:3346:3306"]
     environment:
-      # Not UTC on purpose: the tests then show that sessions are pinned to UTC.
       TZ: Europe/Zurich
       MYSQL_USER: admin
       MYSQL_PASSWORD: password
@@ -78,7 +66,6 @@ services:
       POSTGRES_USER: root
       POSTGRES_DB: development
     volumes:
-      # PostgreSQL 18 and later keep PGDATA in a versioned subfolder of /var/lib/postgresql.
       - db-postgres:/var/lib/postgresql
       - ./init-postgres:/docker-entrypoint-initdb.d/:ro
     healthcheck:
@@ -90,6 +77,6 @@ services:
 volumes:
   build:
   cache:
-  opam-debian12-5.5.2-2.6:
+  opam-debian13-5.5.2-2.6:
   db-mariadb:
   db-postgres:

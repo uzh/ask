@@ -111,6 +111,30 @@ instead of Sihl. The README describes the new wiring.
 - Answers are matched by question id, not by structural equality of the
   question.
 - File answers no longer get the extension `.pdf` whatever their type.
+- The API documentation builds without odoc warnings: cross-references to
+  ask's own modules resolve, and references to veins are plain code.
+
+### Packaging
+
+- `ask.opam` pins veins 0.3.1 through `pin-depends` (from `ask.opam.template`),
+  so pinning ask pins veins too. `make deps` no longer pins veins itself.
+- Test dependencies that the tests use directly are declared: `re` and
+  `base64` for ask-integrator, `ocamlfind` for ask's compile-fail typing cases.
+- Tested on MariaDB 10.6 and PostgreSQL 18 and 19. The README no longer claims
+  PostgreSQL 15, which nothing tests.
+
+### Development
+
+- The devcontainer image builds on `ocaml/opam:debian-13-ocaml-5.5` (Debian 13,
+  OCaml 5.5.2, opam 2.6). The opam volume is renamed to
+  `opam-debian13-5.5.2-2.6`, so the first start builds a fresh opam root.
+- The devcontainer installs the Claude Code extension, and the
+  `common-utils` feature is locked (`devcontainer-lock.json`).
+- CI runs the tests against PostgreSQL 18 and 19 (a matrix; the job names
+  carry the version) and uses Semgrep 1.189.0. The dependency cache key hashes
+  the opam files, which now carry the veins pin.
+- All opam dependencies are at their newest releases (OCaml 5.5.2, dune 3.25,
+  caqti 3.1, lwt 6.1, odoc 3.2); their lower bounds are unchanged.
 
 ## 0.2.0
 

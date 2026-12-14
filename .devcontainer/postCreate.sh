@@ -44,7 +44,7 @@ else
   echo "No git file changes detected"
 fi
 
-# Pins veins (not on opam-repository) and installs the build, test and doc dependencies. The
+# Installs the build, test and doc dependencies; veins comes from ask.opam's pin-depends. The
 # switch is fixed by the image: a solver that wants another compiler should fail, not rebuild it.
 make -C /workspace deps
 # Adds the dev-setup tools: ocamlformat at the version .ocamlformat pins, and ocaml-lsp-server.

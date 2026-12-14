@@ -1,6 +1,6 @@
-(** ask's schema, as {!Veins.Migration.t} values for the host to register.
+(** ask's schema, as [Veins.Migration.t] values for the host to register.
 
-    ask never calls {!Veins.Migration.register}: the host decides the set (the
+    ask never calls [Veins.Migration.register]: the host decides the set (the
     default set, or a typed set with [Sets.register]) and registers {!all}
     next to its own migrations. Every step has SQL for MariaDB and PostgreSQL.
 

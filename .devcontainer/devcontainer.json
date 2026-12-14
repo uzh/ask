@@ -3,7 +3,11 @@
   "name": "Ask",
   "dockerComposeFile": "./docker-compose.yml",
   "service": "dev",
-  "runServices": ["dev", "database-mariadb", "database-postgres"],
+  "runServices": [
+    "dev",
+    "database-mariadb",
+    "database-postgres"
+  ],
   "workspaceFolder": "/workspace",
   "remoteUser": "opam",
   // Dev Containers forwards the host's SSH agent into every terminal and extension. Clear it,
@@ -25,14 +29,26 @@
   "customizations": {
     "vscode": {
       "settings": {
-        "terminal.integrated.profiles.linux": { "zsh": { "path": "/bin/zsh" } },
+        "terminal.integrated.profiles.linux": {
+          "zsh": {
+            "path": "/bin/zsh"
+          }
+        },
         "terminal.integrated.defaultProfile.linux": "zsh",
         "editor.formatOnSave": true,
         "files.insertFinalNewline": true,
-        "files.associations": { "*.ml": "ocaml", "*.mli": "ocaml", ".env*": "dotenv" },
-        "ocaml.sandbox": { "kind": "opam", "switch": "5.5" }
+        "files.associations": {
+          "*.ml": "ocaml",
+          "*.mli": "ocaml",
+          ".env*": "dotenv"
+        },
+        "ocaml.sandbox": {
+          "kind": "opam",
+          "switch": "5.5"
+        }
       },
       "extensions": [
+        "Anthropic.claude-code",
         "DavidAnson.vscode-markdownlint",
         "donjayamanne.githistory",
         "exiasr.hadolint",

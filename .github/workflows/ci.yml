@@ -19,7 +19,7 @@ env:
   OCAML_VERSION: "5.5.2"
   OPAM_DUNE_LINT: opam-dune-lint.0.6
   OPAM_AUDIT: opam-audit.0.0.2
-  SEMGREP_VERSION: "1.183.0"
+  SEMGREP_VERSION: "1.189.0"
   GITLEAKS_VERSION: "8.30.1"
 
 jobs:
@@ -33,12 +33,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The dependency key includes the veins pin from the Makefile, so a new pin rebuilds the switch.
+      # The dependency key hashes the opam files, which carry the veins pin (pin-depends), so a new
+      # pin rebuilds the switch.
       - name: Compute cache keys
         id: keys
         run: |
-          veins=$(sed -n 's/^VEINS_PIN *?= *//p' Makefile | sha256sum | cut -c1-12)
-          echo "deps=ask-deps-v1-${{ runner.os }}-${{ runner.arch }}-ocaml-${OCAML_VERSION}-veins-${veins}-${{ hashFiles('*.opam', '.ocamlformat') }}" >> "$GITHUB_OUTPUT"
+          echo "deps=ask-deps-v2-${{ runner.os }}-${{ runner.arch }}-ocaml-${OCAML_VERSION}-${{ hashFiles('*.opam', '.ocamlformat') }}" >> "$GITHUB_OUTPUT"
           echo "tools=ask-tools-v1-${{ runner.os }}-${{ runner.arch }}-ocaml-${OCAML_VERSION}-${OPAM_DUNE_LINT}-${OPAM_AUDIT}" >> "$GITHUB_OUTPUT"
 
       - name: Look up the dependency switch
@@ -185,10 +185,17 @@ jobs:
         run: opam exec -- dune build @doc
 
   test:
-    name: Type checking and tests
+    name: Type checking and tests (PostgreSQL ${{ matrix.postgres }})
     needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    # The devcontainer runs PostgreSQL 18; CI also covers the newest major release. MariaDB stays
+    # on 10.6 in both legs.
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["18", "19"]
 
     # TZ is not UTC on purpose: the tests then show that sessions are pinned to UTC.
     services:
@@ -209,7 +216,7 @@ jobs:
           --health-retries 10
 
       postgres:
-        image: postgres:18
+        image: postgres:${{ matrix.postgres }}
         env:
           POSTGRES_USER: root
           POSTGRES_PASSWORD: root

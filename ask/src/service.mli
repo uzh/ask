@@ -58,7 +58,7 @@ module type S = sig
   module Templates : sig
     (** [create ctx ~label ()] stores a template without questions and returns
         its id, a fresh one unless [id] is given. The label is trimmed
-        ({!Sanitize.label}); it must not be empty and must be unique, compared
+        ({!Ask.Sanitize.label}); it must not be empty and must be unique, compared
         exactly.
 
         Errors: [Invalid_template] (lengths, encoding, an empty label),
@@ -80,7 +80,7 @@ module type S = sig
         maps it into [template] at [order], required if [question.required]
         says so, in one transaction.
 
-        Errors: [Invalid_question] ({!Question.check}, or an order below 0),
+        Errors: [Invalid_question] ({!Ask.Question.check}, or an order below 0),
         [Template_not_found], [Question_exists] (the question id is used,
         by any template), [Question_order_taken]. *)
     val add_question
@@ -143,9 +143,9 @@ module type S = sig
         and file answers may be mixed. Files that answers no longer reference
         (replaced or cleared) are deleted after the commit.
 
-        Validation follows {!Questionnaire.validate}; [required] says which
+        Validation follows {!Ask.Questionnaire.validate}; [required] says which
         questions that [inputs] don't list must already be answered. A blank
-        text changes nothing; {!Answer_input.Clear} removes an answer.
+        text changes nothing; {!Ask.Answer_input.Clear} removes an answer.
 
         Pass a label context: see {b Contexts and the storage} above. When a
         write fails, or a storage upload raises, the files stored so far are

@@ -2,10 +2,6 @@
 
 OPAM_EXEC := opam exec --
 
-# veins is not on opam-repository yet, so `deps` pins it. CI and postCreate.sh use `make deps`,
-# which keeps this the only place that names the version.
-VEINS_PIN ?= git+https://github.com/uzh/veins.git#0.3.1
-
 ## Build the libraries and tests (warnings are errors in the dev profile)
 build:
 	$(OPAM_EXEC) dune build @all
@@ -43,9 +39,9 @@ doc:
 lint-opam:
 	$(OPAM_EXEC) opam lint *.opam
 
-## Pin veins and install the dependencies (including test and doc dependencies)
+# veins is not on opam-repository yet: opam pins it from the pin-depends in ask.opam.template.
+## Install the dependencies (including test and doc dependencies)
 deps:
-	opam pin add --no-action --yes veins "$(VEINS_PIN)"
 	opam install . --deps-only --with-test --with-doc --yes
 
 ## Remove build artefacts

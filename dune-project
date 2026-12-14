@@ -63,6 +63,8 @@
    (and
     :with-test
     (>= 1.7.0)))
+  ; test/typing/check.sh compiles its cases with ocamlfind.
+  (ocamlfind :with-test)
   (caqti-driver-mariadb
    (and
     :with-test
@@ -115,6 +117,15 @@
    (and
     :with-test
     (>= 3.1.0)))
+  ; The tests use re and base64 directly (unit tests, test/common).
+  (re
+   (and
+    :with-test
+    (>= 1.11.0)))
+  (base64
+   (and
+    :with-test
+    (>= 3.5.0)))
   (caqti-driver-mariadb
    (and
     :with-test

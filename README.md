@@ -35,15 +35,15 @@ not capabilities: they come from a non-cryptographic generator. Check that a
 client may act on a questionnaire or a file before using an id it sent (see
 [Serving files](#serving-files)).
 
-ask is tested on MariaDB 10.6 and PostgreSQL 15 and 18. On PostgreSQL it
+ask is tested on MariaDB 10.6 and PostgreSQL 18 and 19. On PostgreSQL it
 assumes the default isolation level, `READ COMMITTED`.
 
 ## Installation
 
-veins is not on opam-repository yet, so pin it together with ask:
+veins is not on opam-repository yet. ask's opam file pins it (`pin-depends`), so
+pinning ask pins veins too:
 
 ```sh
-opam pin add veins git+https://github.com/uzh/veins.git#0.3.1
 opam pin add ask git+https://github.com/uzh/ask.git#0.3.0
 opam pin add ask-integrator git+https://github.com/uzh/ask.git#0.3.0
 ```
@@ -511,17 +511,17 @@ The project is set up for [Dev Containers](https://containers.dev/) (VS Code,
 or any tool that reads `.devcontainer/devcontainer.json`) with Docker or
 rootless Podman. It starts three services: the OCaml development container,
 MariaDB 10.6 and PostgreSQL 18. The development image
-(`.devcontainer/Dockerfile`) builds on the official `ocaml/opam` Debian 12
+(`.devcontainer/Dockerfile`) builds on the official `ocaml/opam` Debian 13
 image with OCaml 5.5.2 and opam 2.6, and includes hadolint and the GitButler
 CLI (`but`).
 
 1. Copy `.devcontainer/.env.example` to `.devcontainer/.env` and fill it in:
    the git identity, a fine-grained GitHub token for this repository, and with
    rootless Podman `DEV_USERNS`. Never commit `.env`.
-2. Open the folder in the devcontainer. `postCreate.sh` pins veins, installs
-   the dependencies and the dev tools (ocamlformat 0.30.0, ocaml-lsp-server),
-   and makes `make` use `.devcontainer/Makefile`, which sets the database URLs
-   below.
+2. Open the folder in the devcontainer. `postCreate.sh` installs the
+   dependencies (veins through ask's `pin-depends`) and the dev tools
+   (ocamlformat 0.30.0, ocaml-lsp-server), and makes `make` use
+   `.devcontainer/Makefile`, which sets the database URLs below.
 
 The databases' init scripts (`.devcontainer/init-mariadb/01.sql`,
 `.devcontainer/init-postgres/01.sql`) create the test database `ask_test` and
@@ -542,7 +542,7 @@ is created: remove the volume after changing them.
 | `make format-check` | Checks the formatting, as CI does |
 | `make doc` | Builds the odoc documentation |
 | `make lint-opam` | Lints the `.opam` files, as CI does |
-| `make deps` | Pins veins and installs the dependencies, with test and doc dependencies |
+| `make deps` | Installs the dependencies (veins through `pin-depends`), with test and doc dependencies |
 | `make clean` | Removes the build artefacts |
 | `make help` | Lists the targets |
 
