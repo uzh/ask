@@ -226,6 +226,12 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> grace:Ptime.Span.t
     -> int Lwt.t
 
-  (** The oldest [limit] [released] files. *)
+  (** Moves a [released] file to the back of {!released}'s order. *)
+  val requeue_released
+    :  (_, [> `Read | `Write ]) Veins.Ctx.t
+    -> Id.Storage.t
+    -> unit Lwt.t
+
+  (** The [limit] [released] files released or requeued longest ago. *)
   val released : (_, [> `Read ]) Veins.Ctx.t -> limit:int -> Id.Storage.t list Lwt.t
 end

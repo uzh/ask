@@ -26,6 +26,7 @@ module Make (Db : Veins.Pools_sig.Sig) (Pool : POOL) = struct
   let attempted = ref []
   let upload_failure : int option ref = ref None
   let delete_failure = ref false
+  let undeletable : Ask.Id.Storage.t list ref = ref []
   let hook : (Ask.Id.Storage.t -> unit Lwt.t) option ref = ref None
 
   let reset () =
@@ -33,6 +34,7 @@ module Make (Db : Veins.Pools_sig.Sig) (Pool : POOL) = struct
     attempted := [];
     upload_failure := None;
     delete_failure := false;
+    undeletable := [];
     hook := None
   ;;
 
@@ -44,6 +46,7 @@ module Make (Db : Veins.Pools_sig.Sig) (Pool : POOL) = struct
   let uploads_attempted () = List.rev !attempted
   let fail_next_upload ?(after = 0) () = upload_failure := Some after
   let fail_next_delete () = delete_failure := true
+  let fail_deletes_of ids = undeletable := ids
   let on_upload f = hook := Some f
 
   (* Runs [f] holding a pool connection; [f]'s exceptions pass through. *)
@@ -83,7 +86,9 @@ module Make (Db : Veins.Pools_sig.Sig) (Pool : POOL) = struct
   ;;
 
   let remove id () =
-    if !delete_failure
+    if List.exists (Ask.Id.Storage.equal id) !undeletable
+    then Lwt.fail (Injected ("delete of " ^ Ask.Id.Storage.to_string id))
+    else if !delete_failure
     then (
       delete_failure := false;
       Lwt.fail (Injected ("delete of " ^ Ask.Id.Storage.to_string id)))

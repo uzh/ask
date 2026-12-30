@@ -66,19 +66,40 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
     ()
   ;;
 
-  (* Recording the claimed files as released in the claiming transaction
-     leaves a row for the sweeper if a delete fails. *)
-  let discard ctx ids =
+  (* Records the files to delete as [released], so a failing delete leaves a
+     row for the sweeper. The sweeper may have removed a lost file's row. *)
+  let claim ctx ~rolled_back ids =
+    Db.with_transaction ctx (fun tx ->
+      let* claimed = Repo.activate tx ids in
+      let* files =
+        if rolled_back
+        then (
+          let claimed = Id.Storage.Set.of_list claimed in
+          let lost = List.filter (fun id -> not (Id.Storage.Set.mem id claimed)) ids in
+          let+ () = Lwt_list.iter_s (Repo.delete_released tx) lost in
+          ids)
+        else Lwt.return claimed
+      in
+      let+ () = add_released tx files in
+      files)
+  ;;
+
+  let discard ctx ~rolled_back ids =
     match ids with
     | [] -> Lwt.return_unit
     | ids ->
-      let* claimed =
-        Db.with_transaction ctx (fun tx ->
-          let* claimed = Repo.activate tx ids in
-          let+ () = add_released tx claimed in
-          claimed)
-      in
-      release_now ctx claimed
+      Lwt.catch
+        (fun () ->
+           let* files = claim ctx ~rolled_back ids in
+           release_now ctx files)
+        (fun exn ->
+           Log.warn (fun m ->
+             m
+               "Could not discard %d uploaded files; their ledger rows stay for the \
+                sweeper: %s"
+               (List.length ids)
+               (Printexc.to_string exn));
+           Lwt.return_unit)
   ;;
 
   let track start =
@@ -114,10 +135,29 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
       Lwt.return_unit
   ;;
 
+  (* Requeued on failure, or undeletable files could fill every sweep's
+     [limit]. *)
+  let sweep_file ctx id =
+    let* deleted =
+      delete_file ~action:"sweep the" ~delete_row:(Repo.delete_released ctx) id
+    in
+    let+ () =
+      if deleted
+      then Lwt.return_unit
+      else
+        Lwt.catch
+          (fun () -> Repo.requeue_released ctx id)
+          (fun exn ->
+             warn ~action:"requeue the" id exn;
+             Lwt.return_unit)
+    in
+    deleted
+  ;;
+
   let sweep ctx ?(grace = default_grace) ?(limit = default_limit) () =
     let* claimed = Repo.claim_stale ctx ~grace in
     let* ids = Repo.released ctx ~limit in
-    let+ outcomes = release_ids ctx ids in
+    let+ outcomes = Lwt_list.map_s (sweep_file ctx) ids in
     let deleted = List.length (List.filter Fun.id outcomes) in
     { claimed; deleted; failed = List.length outcomes - deleted }
   ;;

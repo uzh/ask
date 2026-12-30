@@ -43,6 +43,11 @@
 (copy_files
  (files ../../ask/{sql,bucket}.{ml,mli}))
 
+; Row_id is private too; test_model checks it.
+
+(copy_files
+ (files ../../ask/row_id.{ml,mli}))
+
 ; The integrator's Sql, renamed, so test_sql checks its texts too.
 
 (rule

@@ -1017,8 +1017,14 @@ module Make (D : DIALECT) = struct
     let* () = Lwt_unix.sleep 0.05 in
     let* answered = answer id [ q.id, Text "other" ] in
     check_ok "changed" answered;
-    let+ changed = updated id q in
-    Alcotest.(check bool) "changed" true (Ptime.is_later changed ~than:first)
+    let* changed = updated id q in
+    Alcotest.(check bool) "changed" true (Ptime.is_later changed ~than:first);
+    (* MariaDB's collation finds these equal. *)
+    let* () = Lwt_unix.sleep 0.05 in
+    let* answered = answer id [ q.id, Text "Öther" ] in
+    check_ok "case and accent" answered;
+    let+ recased = updated id q in
+    Alcotest.(check bool) "case and accent" true (Ptime.is_later recased ~than:changed)
   ;;
 
   let test_text_for_file_wrong_kind () =
@@ -1419,6 +1425,88 @@ module Make (D : DIALECT) = struct
     let* () = check_answer "unchanged" id q (Some (File old)) in
     check_objects "the claimed file is deleted" [ old.storage_id ];
     check_ledger "empty" []
+  ;;
+
+  (* Uploading again after the sweep stands for an upload slower than it. *)
+  let sweep_before_stored id =
+    let* report = Service.Maintenance.sweep (ctx ()) ~grace:Ptime.Span.zero () in
+    Alcotest.(check bool) "claimed" true (report.claimed > 0);
+    Storage.upload ~id ~filename:"late.pdf" ~size:3 ~mime:"application/pdf" ~base64:"AAAA"
+  ;;
+
+  let test_swept_before_stored () =
+    let q = file_question () in
+    let* id = questionnaire ~label:"Late" [ q ] in
+    Storage.on_upload sweep_before_stored;
+    let* answered = answer id [ q.id, pdf "late" ] in
+    check_error "conflict" Conflict answered;
+    check_objects "the late file is deleted" [];
+    let* () = check_ledger "conflict" [] in
+    let* id, files = three_files () in
+    Storage.on_upload (fun file ->
+      let+ () = sweep_before_stored file in
+      Storage.fail_next_upload ());
+    let* () =
+      expect_exn
+        "second upload"
+        (fun () ->
+           answer id (List.map (fun (q : Ask.Question.t) -> q.id, pdf "late") files))
+        (function
+          | Pooled_storage.Injected _ -> ()
+          | exn -> Alcotest.failf "unexpected %s" (Printexc.to_string exn))
+    in
+    check_objects "the first, late file is deleted" [];
+    check_ledger "failed upload" []
+  ;;
+
+  let test_failed_discard_keeps_the_error () =
+    let q = file_question () in
+    let* id = questionnaire [ q ] in
+    Storage.fail_next_upload ();
+    (* Load, pending row, then the discard's first statement fails. *)
+    Faulty_db.fail_at 3;
+    let* () =
+      expect_exn
+        "upload"
+        (fun () ->
+           Faulty_service.Questionnaires.answer
+             (ctx ())
+             ~required:`Listed
+             id
+             [ q.id, pdf "cv" ])
+        (function
+          | Pooled_storage.Injected _ -> ()
+          | exn ->
+            Alcotest.failf
+              "expected the storage's exception, got %s"
+              (Printexc.to_string exn))
+    in
+    check_ledger
+      "left for the sweeper"
+      (List.map (fun id -> id, "pending") (Storage.uploads_attempted ()))
+  ;;
+
+  let test_sweep_passes_undeletable_files () =
+    let upload (_ : int) =
+      let* id = pending_upload () in
+      let+ () = Db.exec (owner_ctx ()) back_date_request (Ask.Id.Storage.to_string id) in
+      id
+    in
+    let* stuck = Lwt_list.map_s upload [ 1; 2 ] in
+    let* fine = Lwt_list.map_s upload [ 3; 4 ] in
+    Storage.fail_deletes_of stuck;
+    let sweep name expected =
+      let+ report = Service.Maintenance.sweep (ctx ()) ~limit:2 () in
+      Alcotest.(check string)
+        name
+        (Service.Maintenance.Report.show expected)
+        (Service.Maintenance.Report.show report)
+    in
+    let* () = sweep "stuck files first" { claimed = 4; deleted = 0; failed = 2 } in
+    check_objects "nothing deleted" (stuck @ fine);
+    let* () = sweep "then the others" { claimed = 0; deleted = 2; failed = 0 } in
+    check_objects "only the stuck ones left" stuck;
+    check_ledger "still listed" (List.map (fun id -> id, "released") stuck)
   ;;
 
   let answered_file () =
@@ -1906,6 +1994,9 @@ module Make (D : DIALECT) = struct
         ; case "release failure swept" test_release_failure_swept
         ; case "crash before the commit swept" test_crash_before_commit_swept
         ; case "sweeper wins: conflict" test_sweeper_wins_conflict
+        ; case "swept before stored" test_swept_before_stored
+        ; case "failed discard keeps the error" test_failed_discard_keeps_the_error
+        ; case "sweep passes undeletable files" test_sweep_passes_undeletable_files
         ; case
             "delete in a rolled back transaction"
             test_delete_in_rolled_back_transaction

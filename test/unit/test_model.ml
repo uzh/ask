@@ -10,6 +10,26 @@ let definitions =
   Alcotest.(result unit (list (testable Error.Definition.pp Error.Definition.equal)))
 ;;
 
+(* As in a pre-forking host, which forks after drawing ids. *)
+let distinct_after_fork create () =
+  let (_ : string) = create () in
+  let read_end, write_end = Unix.pipe () in
+  match Unix.fork () with
+  | 0 ->
+    let channel = Unix.out_channel_of_descr write_end in
+    output_string channel (create ());
+    close_out channel;
+    Unix._exit 0
+  | child ->
+    Unix.close write_end;
+    let channel = Unix.in_channel_of_descr read_end in
+    let from_child = In_channel.input_all channel in
+    close_in channel;
+    let (_ : int * Unix.process_status) = Unix.waitpid [] child in
+    Alcotest.(check int) "child wrote an id" 36 (String.length from_child);
+    Alcotest.(check bool) "distinct" false (String.equal from_child (create ()))
+;;
+
 let ids =
   let open Alcotest in
   [ test_case "round_trip" `Quick (fun () ->
@@ -25,26 +45,11 @@ let ids =
         "distinct"
         false
         (Id.Question.equal (Id.Question.create ()) (Id.Question.create ())))
-  ; test_case "distinct_after_fork" `Quick (fun () ->
-      (* A pre-forking host forks after drawing ids: parent and child must not
-         draw the same ones afterwards. *)
-      let (_ : Id.Storage.t) = Id.Storage.create () in
-      let read_end, write_end = Unix.pipe () in
-      match Unix.fork () with
-      | 0 ->
-        let channel = Unix.out_channel_of_descr write_end in
-        output_string channel (Id.Storage.to_string (Id.Storage.create ()));
-        close_out channel;
-        Unix._exit 0
-      | child ->
-        Unix.close write_end;
-        let channel = Unix.in_channel_of_descr read_end in
-        let from_child = In_channel.input_all channel in
-        close_in channel;
-        let (_ : int * Unix.process_status) = Unix.waitpid [] child in
-        let from_parent = Id.Storage.to_string (Id.Storage.create ()) in
-        check int "child wrote an id" 36 (String.length from_child);
-        check bool "distinct" false (String.equal from_child from_parent))
+  ; test_case
+      "distinct_after_fork"
+      `Quick
+      (distinct_after_fork (fun () -> Id.Storage.(to_string (create ()))))
+  ; test_case "row_ids_distinct_after_fork" `Quick (distinct_after_fork Row_id.create)
   ; test_case "any_case_lowercase_out" `Quick (fun () ->
       let id = Id.Question.of_string_exn (String.uppercase_ascii raw_id) in
       check string "lowercase" raw_id (Id.Question.to_string id);
