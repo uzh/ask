@@ -6,6 +6,7 @@
  (private_modules
   utf8
   regex
+  row_id
   validation
   plan
   tx

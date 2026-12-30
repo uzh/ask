@@ -73,5 +73,6 @@ val ledger_insert_pending : (Id.Storage.t, unit, zero, [> write ]) t
 val ledger_insert_released : (Id.Storage.t, unit, zero, [> write ]) t
 val ledger_activate : int -> (string list, Id.Storage.t, many, [> write ]) t
 val ledger_delete_released : (Id.Storage.t, unit, zero, [> write ]) t
+val ledger_requeue_released : (Id.Storage.t, unit, zero, [> write ]) t
 val ledger_claim_stale : (int64, unit, zero, [> write ]) t
 val ledger_released : (int, Id.Storage.t, many, [> read ]) t

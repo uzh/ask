@@ -45,6 +45,9 @@ module Make (_ : Veins.Pools_sig.Sig) (_ : POOL) : sig
   (** The next [delete] raises {!Injected} and deletes nothing. *)
   val fail_next_delete : unit -> unit
 
+  (** Every [delete] of these files raises {!Injected}, until {!reset}. *)
+  val fail_deletes_of : Ask.Id.Storage.t list -> unit
+
   (** [on_upload f] runs [f id] after the next successful upload has
       released its connection: between the upload and ask's transaction. *)
   val on_upload : (Ask.Id.Storage.t -> unit Lwt.t) -> unit

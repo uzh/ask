@@ -125,7 +125,7 @@ val questionnaire_bump : t
 val file_find : t
 
 (** Writes the answer to one question, replacing the stored one. An
-    unchanged text and file keep [updated]. Parameters: answer id (used only
+    unchanged text (compared exactly) and file keep [updated]. Parameters: answer id (used only
     for a new row), internal questionnaire, template and mapping ids, text,
     storage id, filename, size, MIME type. *)
 val answer_upsert : t
@@ -166,12 +166,17 @@ val ledger_activate : int -> t
 (** Removes the [released] row of a deleted file. Parameter: storage id. *)
 val ledger_delete_released : t
 
+(** Sets [updated] on the [released] row of a file whose delete failed, which
+    moves it to the back of {!ledger_released}. Parameter: storage id. *)
+val ledger_requeue_released : t
+
 (** Marks [pending] rows older than a grace period [released], for the
     sweeper to delete. The cutoff uses the database clock, which also filled
     [created]. Parameter: the grace period in microseconds. *)
 val ledger_claim_stale : t
 
-(** The oldest [released] rows. Parameter: limit. Rows: storage ids. *)
+(** The [released] rows with the oldest [updated] first. Parameter: limit. Rows: storage ids.
+*)
 val ledger_released : t
 
 (** {1 Tests} *)

@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Changed
 
 - CI uses Semgrep 1.190.0, and the devcontainer image hadolint 2.19.0.
+- `Maintenance.sweep` moves a file whose delete fails to the back of its queue.
+
+### Fixed
+
+- **An answer could overwrite another questionnaire's answer** on MariaDB, when a host forked after ask had added a question or saved an answer: the children drew the same row ids. On PostgreSQL such an answer failed with a unique violation. Row ids are now seeded freshly, like all other ids.
+- On MariaDB, an answer's `updated` now also changes when only the case or accents of its text change.
+- Files that can't be deleted no longer keep `Maintenance.sweep` from reaching the files behind them.
+- A file stored only after the sweeper had claimed its upload is now deleted when `Questionnaires.answer` fails, instead of staying in the store unlisted.
+- If undoing a failed upload fails too, `Questionnaires.answer` still reports the original error, and logs the other one.
 
 ## [0.3.0] - 2026-12-14
 

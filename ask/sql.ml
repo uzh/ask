@@ -183,7 +183,8 @@ let file_find kind =
 
 (* The guard keeps [updated] for an unchanged answer. MariaDB assigns left to
    right, so [updated] goes first, while [ask_answers.text] still holds the
-   stored value. *)
+   stored value. BINARY because the column's collation ignores case and
+   accents. *)
 let answer_upsert (kind : Veins.Dialect.kind) =
   let insert =
     Printf.sprintf
@@ -196,9 +197,9 @@ let answer_upsert (kind : Veins.Dialect.kind) =
   match kind with
   | Mariadb ->
     insert
-    ^ " ON DUPLICATE KEY UPDATE updated = IF(ask_answers.text <=> VALUES(text) AND \
-       ask_answers.storage_handle <=> VALUES(storage_handle), ask_answers.updated, \
-       CURRENT_TIMESTAMP(6)), text = VALUES(text), storage_handle = \
+    ^ " ON DUPLICATE KEY UPDATE updated = IF(BINARY ask_answers.text <=> BINARY \
+       VALUES(text) AND ask_answers.storage_handle <=> VALUES(storage_handle), \
+       ask_answers.updated, CURRENT_TIMESTAMP(6)), text = VALUES(text), storage_handle = \
        VALUES(storage_handle), asset_filename = VALUES(asset_filename), asset_size = \
        VALUES(asset_size), asset_mime = VALUES(asset_mime)"
   | Postgresql ->
@@ -265,6 +266,14 @@ let ledger_delete_released kind =
     (value kind)
 ;;
 
+let ledger_requeue_released kind =
+  Printf.sprintf
+    "UPDATE ask_storage_ledger SET updated = %s WHERE storage_id = %s AND state = \
+     'released'"
+    (now kind)
+    (value kind)
+;;
+
 let ledger_claim_stale (kind : Veins.Dialect.kind) =
   let cutoff =
     match kind with
@@ -280,7 +289,8 @@ let ledger_claim_stale (kind : Veins.Dialect.kind) =
 
 let ledger_released kind =
   Printf.sprintf
-    "SELECT %s FROM ask_storage_ledger WHERE state = 'released' ORDER BY id LIMIT ?"
+    "SELECT %s FROM ask_storage_ledger WHERE state = 'released' ORDER BY updated, id \
+     LIMIT ?"
     (select kind "storage_id")
 ;;
 
@@ -310,6 +320,7 @@ let all =
   ; "ledger_insert_pending", ledger_insert_pending
   ; "ledger_insert_released", ledger_insert_released
   ; "ledger_delete_released", ledger_delete_released
+  ; "ledger_requeue_released", ledger_requeue_released
   ; "ledger_claim_stale", ledger_claim_stale
   ; "ledger_released", ledger_released
   ]

@@ -160,5 +160,9 @@ let ledger_delete_released =
   request ~needs:write (Rows.storage_id -->. unit) Sql.ledger_delete_released
 ;;
 
+let ledger_requeue_released =
+  request ~needs:write (Rows.storage_id -->. unit) Sql.ledger_requeue_released
+;;
+
 let ledger_claim_stale = request ~needs:write (int64 -->. unit) Sql.ledger_claim_stale
 let ledger_released = request ~needs:read (int -->* Rows.storage_id) Sql.ledger_released

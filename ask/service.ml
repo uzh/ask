@@ -385,25 +385,30 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
     ;;
 
     (* Any failure before the answers are written deletes the files again,
-       including ones never stored, which the storage allows. *)
+       including ones never stored, which the storage allows. Only an exception
+       from [write] leaves open whether it committed. *)
     let store_and_write ctx ~required id inputs uploads =
       let ids = storage_ids uploads in
+      let discarding ~rolled_back f =
+        Lwt.catch f (fun exn ->
+          let* () = Ledger.discard ctx ~rolled_back ids in
+          Lwt.reraise exn)
+      in
+      let* () =
+        discarding ~rolled_back:true (fun () ->
+          let* () = Ledger.add_pending ctx ids in
+          Lwt_list.iter_s (fun (_, file) -> upload file) uploads)
+      in
       let* written =
-        Lwt.catch
-          (fun () ->
-             let* () = Ledger.add_pending ctx ids in
-             let* () = Lwt_list.iter_s (fun (_, file) -> upload file) uploads in
-             write ctx ~required id (with_uploaded uploads inputs))
-          (fun exn ->
-             let* () = Ledger.discard ctx ids in
-             Lwt.reraise exn)
+        discarding ~rolled_back:false (fun () ->
+          write ctx ~required id (with_uploaded uploads inputs))
       in
       match written with
       | Ok releases ->
         let+ () = Ledger.release_now ctx releases in
         Ok ()
       | Error _ as error ->
-        let+ () = Ledger.discard ctx ids in
+        let+ () = Ledger.discard ctx ~rolled_back:true ids in
         error
     ;;
 

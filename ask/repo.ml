@@ -13,11 +13,6 @@ type question_probe =
   ; order_taken : bool
   }
 
-(* For the UUIDs of mappings and answers, never read back. ask runs on Lwt in
-   one domain, so the generator is never used concurrently. *)
-let generate = lazy (Uuidm.v4_gen (Random.State.make_self_init ()))
-let fresh_uuid () = Uuidm.to_string (Lazy.force generate ())
-
 let questions_of (rows : Rows.question option list) =
   List.filter_map Fun.id rows
   |> List.map (fun ({ order; question; _ } : Rows.question) -> order, question)
@@ -149,7 +144,7 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
     Db.exec
       ctx
       Requests.mapping_insert
-      (fresh_uuid (), { Rows.template; question; order; required })
+      (Row_id.create (), { Rows.template; question; order; required })
   ;;
 
   let find_mapping ctx ~template question =
@@ -205,7 +200,10 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
   let lock_questionnaire ctx id = Db.find_opt ctx Requests.questionnaire_lock id
   let bump_version ctx id = Db.exec ctx Requests.questionnaire_bump id
   let find_file ctx id = Db.find_opt ctx Requests.file_find id
-  let upsert_answer ctx answer = Db.exec ctx Requests.answer_upsert (fresh_uuid (), answer)
+
+  let upsert_answer ctx answer =
+    Db.exec ctx Requests.answer_upsert (Row_id.create (), answer)
+  ;;
 
   let delete_answer ctx ~questionnaire ~template ~mapping =
     Db.exec ctx Requests.answer_delete (questionnaire, template, mapping)
@@ -233,6 +231,7 @@ module Make (Db : Veins.Pools_sig.Sig) = struct
   let insert_released ctx id = Db.exec ctx Requests.ledger_insert_released id
   let activate ctx ids = per_chunk ctx Id.Storage.to_string Requests.ledger_activate ids
   let delete_released ctx id = Db.exec ctx Requests.ledger_delete_released id
+  let requeue_released ctx id = Db.exec ctx Requests.ledger_requeue_released id
 
   (* veins' statements don't report affected rows, and MariaDB 10.6 has no
      [UPDATE … RETURNING] to count them. Every matched row changes state, so

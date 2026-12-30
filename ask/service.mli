@@ -200,7 +200,8 @@ module type S = sig
     (** [sweep ctx ()] deletes the files of uploads that never committed
         (pending longer than [grace], default 1 hour, on the database clock)
         and the files whose delete after a commit failed, up to [limit]
-        (default 1000) of them, oldest first.
+        (default 1000) of them, oldest first; a file whose delete fails again
+        goes to the back.
 
         Idempotent and safe on several instances at once. Recommended
         hourly, not needed for correctness: unswept files just stay listed in
