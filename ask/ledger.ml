@@ -66,10 +66,8 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
     ()
   ;;
 
-  (* The rows of the files to delete, as [released], so that a failing delete
-     leaves a row for the sweeper. A file without a pending row was claimed by
-     the sweeper, which may have deleted its row too; it is only ours to delete
-     if no answer can have committed. *)
+  (* Records the files to delete as [released], so a failing delete leaves a
+     row for the sweeper. The sweeper may have removed a lost file's row. *)
   let claim ctx ~rolled_back ids =
     Db.with_transaction ctx (fun tx ->
       let* claimed = Repo.activate tx ids in
@@ -137,8 +135,8 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
       Lwt.return_unit
   ;;
 
-  (* Requeued on failure: files that can't be deleted would otherwise fill
-     every sweep's [limit] and keep the ones behind them from being swept. *)
+  (* Requeued on failure, or undeletable files could fill every sweep's
+     [limit]. *)
   let sweep_file ctx id =
     let* deleted =
       delete_file ~action:"sweep the" ~delete_row:(Repo.delete_released ctx) id

@@ -10,8 +10,7 @@ let definitions =
   Alcotest.(result unit (list (testable Error.Definition.pp Error.Definition.equal)))
 ;;
 
-(* A pre-forking host forks after drawing ids: parent and child must not draw
-   the same ones afterwards. *)
+(* As in a pre-forking host, which forks after drawing ids. *)
 let distinct_after_fork create () =
   let (_ : string) = create () in
   let read_end, write_end = Unix.pipe () in

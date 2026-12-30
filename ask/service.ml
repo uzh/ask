@@ -385,8 +385,8 @@ module Make (Db : Veins.Pools_sig.Sig) (St : Storage.S) = struct
     ;;
 
     (* Any failure before the answers are written deletes the files again,
-       including ones never stored, which the storage allows. Only an exception
-       from [write] leaves open whether it committed. *)
+       including ones never stored, which the storage allows. If [write] raises, it
+       may have committed. *)
     let store_and_write ctx ~required id inputs uploads =
       let ids = storage_ids uploads in
       let discarding ~rolled_back f =

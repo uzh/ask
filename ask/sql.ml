@@ -183,8 +183,7 @@ let file_find kind =
 
 (* The guard keeps [updated] for an unchanged answer. MariaDB assigns left to
    right, so [updated] goes first, while [ask_answers.text] still holds the
-   stored value. BINARY because the column's collation ignores case and
-   accents. *)
+   stored value. BINARY, as the collation ignores case and accents. *)
 let answer_upsert (kind : Veins.Dialect.kind) =
   let insert =
     Printf.sprintf

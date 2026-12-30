@@ -1427,8 +1427,7 @@ module Make (D : DIALECT) = struct
     check_ledger "empty" []
   ;;
 
-  (* The sweeper claims the upload and deletes its row before the file is
-     stored: uploading again after the sweep stands for a slow upload. *)
+  (* Uploading again after the sweep stands for an upload slower than it. *)
   let sweep_before_stored id =
     let* report = Service.Maintenance.sweep (ctx ()) ~grace:Ptime.Span.zero () in
     Alcotest.(check bool) "claimed" true (report.claimed > 0);
@@ -1460,7 +1459,6 @@ module Make (D : DIALECT) = struct
     check_ledger "failed upload" []
   ;;
 
-  (* The caller sees why the upload failed, not that undoing it failed too. *)
   let test_failed_discard_keeps_the_error () =
     let q = file_question () in
     let* id = questionnaire [ q ] in

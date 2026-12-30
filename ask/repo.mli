@@ -232,7 +232,6 @@ module Make (_ : Veins.Pools_sig.Sig) : sig
     -> Id.Storage.t
     -> unit Lwt.t
 
-  (** The [limit] [released] files that were released or requeued the longest
-      ago. *)
+  (** The [limit] [released] files released or requeued longest ago. *)
   val released : (_, [> `Read ]) Veins.Ctx.t -> limit:int -> Id.Storage.t list Lwt.t
 end

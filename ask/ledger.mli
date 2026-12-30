@@ -37,15 +37,11 @@ module Make (_ : Veins.Pools_sig.Sig) (_ : Storage.S) : sig
   (** Undoes uploads whose answers were not written: in one transaction,
       turns the pending rows still there into released ones, then deletes
       those files as {!release_now} does. Removing a row waits for a
-      transaction still holding it.
+      transaction still holding it. Failures are logged, never raised.
 
-      [rolled_back] says that no answer can refer to the files. Then a file
-      without a pending row is deleted too: the sweeper claimed it, perhaps
-      before it was stored. Otherwise such a file is left alone, as the write
-      may have committed after all (a lost COMMIT reply).
-
-      Never raises, so the caller can report why it discards: a failure is
-      logged as a warning. *)
+      A file without a pending row was claimed by the sweeper, or its write
+      committed after all (a lost COMMIT reply). It is deleted only if
+      [rolled_back] rules out the latter. *)
   val discard
     :  (Veins.Ctx.no_transaction, [> `Read | `Write ]) Veins.Ctx.t
     -> rolled_back:bool
@@ -86,9 +82,8 @@ module Make (_ : Veins.Pools_sig.Sig) (_ : Storage.S) : sig
   (** Releases pending rows created more than [grace] (default 1 hour) ago,
       on the database clock, then deletes up to [limit] (default 1000)
       released files, oldest first, as {!release_now} does. A file whose
-      delete fails goes to the back of that order. Idempotent and safe on
-      several instances at once: deleting a file twice, or a row that is gone,
-      is allowed. *)
+      delete fails goes to the back. Idempotent and safe on several instances
+      at once: deleting a file twice, or a row that is gone, is allowed. *)
   val sweep
     :  (Veins.Ctx.no_transaction, [> `Read | `Write ]) Veins.Ctx.t
     -> ?grace:Ptime.Span.t
