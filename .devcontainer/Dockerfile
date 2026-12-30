@@ -4,7 +4,7 @@
 # at build time. Keep OCAML_VERSION in step with .github/workflows/ci.yml.
 FROM docker.io/ocaml/opam:debian-13-ocaml-5.5
 # Fully qualified and pinned: Podman does not resolve short names, and `latest` is not reproducible.
-COPY --from=docker.io/hadolint/hadolint:v2.16.1-alpine /bin/hadolint /bin/hadolint
+COPY --from=docker.io/hadolint/hadolint:v2.19.0-alpine /bin/hadolint /bin/hadolint
 
 ARG OPAM_VERSION=2.6
 ARG OCAML_VERSION=5.5.2

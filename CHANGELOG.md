@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [unreleased]
 
+### Changed
+
+- CI uses Semgrep 1.190.0, and the devcontainer image hadolint 2.19.0.
+
 ## [0.3.0] - 2026-12-14
 
 ask and ask-integrator are rewritten on [veins](https://github.com/uzh/veins) instead of Sihl. The README describes the new wiring. The entries under Changed and Removed break compatibility with 0.2.
