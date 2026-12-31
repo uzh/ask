@@ -1,7 +1,7 @@
 #!/bin/sh
 # Compiles a fixture against the libraries, then each case:
 #
-#   check.sh <fixture.ml> <objs dir>... -- <case.ml>...
+#   check.sh [-package <installed package>] <fixture.ml> <objs dir>... -- <case.ml>...
 #
 # Each case must fail to compile with an error containing the substring its
 # first line names: "(* expect: <substring> *)". A case that compiles, or fails
@@ -9,6 +9,11 @@
 set -eu
 # CI forces colours, whose escape codes would break the grep below.
 export OCAML_COLOR=never
+packages=veins,caqti,caqti-lwt,lwt,uuidm,ptime,re,base64,logs
+if [ "$1" = "-package" ]; then
+  packages=$2,$packages
+  shift 2
+fi
 fixture=$1
 shift
 includes=""
@@ -23,7 +28,7 @@ trap 'rm -rf "$out"' EXIT
 compile() {
   # $includes is split into words on purpose.
   # shellcheck disable=SC2086
-  ocamlfind ocamlc -package veins,caqti,caqti-lwt,lwt,uuidm,ptime,re,base64,logs \
+  ocamlfind ocamlc -package "$packages" \
     $includes -I "$out" -c -o "$out/$(basename "$1" .ml)" "$1" 2>&1 \
     | grep -v 'ocamlfind: \[WARNING\]' || true
 }

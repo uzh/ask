@@ -1885,6 +1885,8 @@ module Make (D : DIALECT) = struct
     let text = text_question () in
     let file = file_question () in
     let* id = questionnaire [ text; file ] in
+    (* Checked by "Secret": digits could also occur in the random uuids among the
+       parameters. *)
     let secret = "Secret answer 4711" in
     let secret_file = "Secret file 4711.pdf" in
     let add =
@@ -1912,11 +1914,11 @@ module Make (D : DIALECT) = struct
              Alcotest.(check bool)
                (name ^ ": no answer text")
                false
-               (contains ~sub:"4711" params);
+               (contains ~sub:"Secret" params);
              Alcotest.(check bool)
                (name ^ ": no answer text in the request")
                false
-               (contains ~sub:"4711" (Option.value failure.request ~default:""));
+               (contains ~sub:"Secret" (Option.value failure.request ~default:""));
              Lwt.return_unit
            | failures ->
              Alcotest.failf "%s: %d failures reported" name (List.length failures)
