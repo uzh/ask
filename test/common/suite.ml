@@ -1759,39 +1759,45 @@ module Make (D : DIALECT) = struct
   ;;
 
   (* Writers of one questionnaire take its lock in turn, each planning on
-     what the previous one committed. They complete in commit order: the
-     next still reads and writes after getting the lock, the previous only
-     returns. *)
+     what the previous one committed, so the last one's two answers are
+     stored together. Any writer may be the last: the calls needn't return in
+     commit order, since MariaDB can release the locks before it reports the
+     commit. *)
   let test_concurrent_writers_of_one_questionnaire () =
     let first = text_question () in
     let second = text_question () in
     let* id = questionnaire [ first; second ] in
-    let completed = ref [] in
     let value i = Printf.sprintf "writer %d" i in
     let even i = i mod 2 = 0 in
     let* () =
       all_at_once
         "one questionnaire"
         (List.init writers (fun i () ->
-           let+ result =
-             Wide_service.Questionnaires.answer_texts
-               (wide_ctx ())
-               ~required:`Listed
-               id
-               [ first.id, Some (value i)
-               ; (second.id, if even i then Some (value i) else None)
-               ]
-           in
-           completed := i :: !completed;
-           result))
+           Wide_service.Questionnaires.answer_texts
+             (wide_ctx ())
+             ~required:`Listed
+             id
+             [ first.id, Some (value i)
+             ; (second.id, if even i then Some (value i) else None)
+             ]))
     in
-    let last = List.hd !completed in
-    let* () =
-      check_answer "first: the last commit's" id first (Some (Text (value last)))
+    let* found = Service.Questionnaires.find (ctx ()) id in
+    let stored = Option.bind found (Ask.Questionnaire.text first.id) in
+    let last =
+      match
+        List.find_opt
+          (fun i -> Option.equal String.equal stored (Some (value i)))
+          (List.init writers Fun.id)
+      with
+      | Some last -> last
+      | None ->
+        Alcotest.failf
+          "first: no writer's answer: %s"
+          (Option.value stored ~default:"none")
     in
     let* () =
       check_answer
-        "second: the last commit's"
+        "second: the same writer's"
         id
         second
         (if even last then Some (Text (value last)) else None)
