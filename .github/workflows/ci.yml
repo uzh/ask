@@ -270,6 +270,39 @@ jobs:
           POSTGRES_MIGRATOR_URL: postgresql://ask_migrator:migrator@127.0.0.1:5432/ask_test
         run: opam exec -- dune test
 
+  packages:
+    name: Package builds (as opam runs them)
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ${{ env.OCAML_VERSION }}
+      - name: Restore ask's dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: _opam
+          key: ${{ needs.setup.outputs.deps-key }}
+          fail-on-cache-miss: true
+
+      - name: Install the switch's system libraries
+        run: |
+          read -r -a packages <<< "$(opam list --installed --external | tr '\n' ' ')"
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends "${packages[@]}"
+
+      # -p hides the other package, as in opam's builds: ask-integrator must find ask
+      # installed, not in the workspace. Without database URLs the integration suites skip.
+      - name: Build and test ask
+        run: |
+          opam exec -- dune build -p ask @install @runtest
+          opam exec -- dune install -p ask --prefix "$RUNNER_TEMP/ask" ask
+
+      - name: Build and test ask-integrator
+        run: OCAMLPATH="$RUNNER_TEMP/ask/lib" opam exec -- dune build -p ask-integrator @install @runtest
+
   package-scan:
     name: Package security scan
     needs: setup
