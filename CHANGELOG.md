@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Changed
 
+- ask and ask-integrator need veins 0.4.0 (0.3.1 before); a host with a veins driver module of its own must add `lost_connection`, see the [veins changelog](https://github.com/uzh/veins/blob/0.4.0/CHANGELOG.md).
 - CI also builds and tests each package on its own, as opam does.
 - CI uses Semgrep 1.190.0, and the devcontainer image hadolint 2.19.0.
 - `Maintenance.sweep` moves a file whose delete fails to the back of its queue.

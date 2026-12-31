@@ -34,8 +34,8 @@
    (>= 5.2.0))
   (veins
    (and
-    (>= 0.3.1)
-    (< 0.4.0)))
+    (>= 0.4.0)
+    (< 0.5.0)))
   (caqti
    (>= 3.1.0))
   ; The sweeper counts its claimed rows on the raw connection.
@@ -92,8 +92,8 @@
    (= :version))
   (veins
    (and
-    (>= 0.3.1)
-    (< 0.4.0)))
+    (>= 0.4.0)
+    (< 0.5.0)))
   (caqti
    (>= 3.1.0))
   (lwt

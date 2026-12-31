@@ -14,7 +14,7 @@ bug-reports: "https://github.com/uzh/ask/issues"
 depends: [
   "dune" {>= "3.18"}
   "ocaml" {>= "5.2.0"}
-  "veins" {>= "0.3.1" & < "0.4.0"}
+  "veins" {>= "0.4.0" & < "0.5.0"}
   "caqti" {>= "3.1.0"}
   "caqti-lwt" {>= "3.1.0"}
   "lwt" {>= "5.7.0"}
@@ -51,5 +51,5 @@ build: [
 dev-repo: "git+https://github.com/uzh/ask.git"
 x-maintenance-intent: ["(latest)"]
 pin-depends: [
-  ["veins.0.3.1" "git+https://github.com/uzh/veins.git#0.3.1"]
+  ["veins.0.4.0" "git+https://github.com/uzh/veins.git#0.4.0"]
 ]
