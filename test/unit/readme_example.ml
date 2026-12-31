@@ -188,6 +188,23 @@ let create_user user ~first ~last =
 (* README end *)
 
 (* README begin *)
+(* The host's own model. *)
+module User = struct
+  type t =
+    { id : Ask_integrator.Id.Member.t
+    ; name : string
+    }
+end
+
+(* The user with their handler, if they have one. *)
+let with_handler ctx (user : User.t) =
+  let+ handler = Handlers.find_by_member ctx user.id ~member_label in
+  Option.map (fun handler -> user, handler) handler
+;;
+
+(* README end *)
+
+(* README begin *)
 (* Hourly, on a label context. *)
 let sweep () = Ask_service.Maintenance.sweep (Db.label_ctx ~role:app main) ()
 
@@ -262,6 +279,8 @@ let compiled () =
   let (_ : unit -> _) = migrate in
   let (_ : _ -> _ -> _) = save_form in
   let (_ : _ -> first:_ -> last:_ -> _) = create_user in
+  let (_ : _ -> User.t -> _) = with_handler in
+  let (_ : User.t -> string) = fun user -> user.name in
   let (_ : unit -> _) = sweep in
   let (_ : unit -> _) = shutdown in
   let (_ : _ -> _ -> _) = download in

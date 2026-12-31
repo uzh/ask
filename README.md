@@ -252,6 +252,26 @@ How `answer` treats its inputs:
 - `~required` says which questions the call doesn't list must be answered afterwards: none (`` `Listed ``), the required ones except files (`` `Except_files ``) or every required one (`` `All ``).
 - Every problem is reported at once, and nothing is written when there is one. Every `Error` is decided before the first write, so it leaves nothing behind, also in the host's transaction; to undo earlier operations of that transaction, use `in_transaction` above.
 
+A handler holds its member's id, not the host's model: members live in the host's tables, which the integrator doesn't read. Where the host needs both, it pairs them:
+
+```ocaml
+(* The host's own model. *)
+module User = struct
+  type t =
+    { id : Ask_integrator.Id.Member.t
+    ; name : string
+    }
+end
+
+(* The user with their handler, if they have one. *)
+let with_handler ctx (user : User.t) =
+  let+ handler = Handlers.find_by_member ctx user.id ~member_label in
+  Option.map (fun handler -> user, handler) handler
+;;
+```
+
+For a list of users, `Handlers.find_by_members` finds the handlers in one statement per 64 members; match them to the users by `handler.member`.
+
 ## The sweeper
 
 ask stores a file before the transaction that saves its answer, and deletes a replaced or removed file after the commit. Both are recorded in `ask_storage_ledger`, so until a file is deleted, an answer refers to it or the ledger lists it. `Maintenance.sweep` deletes the files of uploads that never committed (older than `grace`, 1 hour by default, on the database clock) and of deletes that failed, at most `limit` (1000 by default) per call:
